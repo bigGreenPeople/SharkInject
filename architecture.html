@@ -1,652 +1,653 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SharkInject 架构全景与交互技术文档 (Interactive Architecture Hub)</title>
+  <title>SharkInject 架构与运行机制说明书</title>
   <style>
-    :root[data-theme="dark"] {
-      --bg-primary: #070b14;
-      --bg-card: #0f172a;
-      --bg-card-alt: #162038;
-      --border-color: #263554;
-      --text-primary: #f1f5f9;
-      --text-secondary: #94a3b8;
-      --accent-blue: #38bdf8;
-      --accent-cyan: #22d3ee;
-      --accent-green: #4ade80;
-      --accent-amber: #fbbf24;
-      --accent-purple: #c084fc;
-      --code-bg: #050811;
-      --hero-grad: linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #090d16 100%);
-    }
-
-    :root[data-theme="light"] {
-      --bg-primary: #f1f5f9;
+    :root {
+      --bg-page: #f8fafc;
       --bg-card: #ffffff;
-      --bg-card-alt: #f8fafc;
-      --border-color: #cbd5e1;
-      --text-primary: #0f172a;
-      --text-secondary: #475569;
-      --accent-blue: #0284c7;
-      --accent-cyan: #0891b2;
-      --accent-green: #059669;
-      --accent-amber: #d97706;
-      --accent-purple: #7c3aed;
-      --code-bg: #0f172a;
-      --hero-grad: linear-gradient(135deg, #ffffff 0%, #eff6ff 60%, #f5f3ff 100%);
-    }
-
-    :root[data-theme="cyber"] {
-      --bg-primary: #05050a;
-      --bg-card: #0c0e1a;
-      --bg-card-alt: #131629;
-      --border-color: #2e2654;
-      --text-primary: #e2f1ff;
-      --text-secondary: #8a99ad;
-      --accent-blue: #00f0ff;
-      --accent-cyan: #00f0ff;
-      --accent-green: #00ff9d;
-      --accent-amber: #ffb800;
-      --accent-purple: #ff2a85;
-      --code-bg: #030408;
-      --hero-grad: linear-gradient(135deg, #0c0e1a 0%, #250e38 55%, #061b26 100%);
+      --bg-subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --blue: #2563eb;
+      --blue-bg: #eff6ff;
+      --blue-border: #93c5fd;
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+      --purple-border: #c4b5fd;
+      --emerald: #059669;
+      --emerald-bg: #ecfdf5;
+      --emerald-border: #6ee7b7;
+      --amber: #d97706;
+      --amber-bg: #fffbeb;
+      --amber-border: #fcd34d;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
-      background-color: var(--bg-primary);
-      color: var(--text-primary);
-      line-height: 1.65;
-      padding: 28px 24px 72px;
-      transition: background-color 0.25s, color 0.25s;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.7;
+      padding: 36px 24px 80px;
     }
 
-    .container { max-width: 1260px; margin: 0 auto; }
+    .container { max-width: 1200px; margin: 0 auto; }
 
-    /* Top Toolbar */
-    .toolbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
+    /* Paper Header */
+    .paper-header {
       background: var(--bg-card);
-      border: 1px solid var(--border-color);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--blue);
       border-radius: 12px;
-      padding: 12px 20px;
-      margin-bottom: 24px;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+      padding: 36px 40px;
+      margin-bottom: 28px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
     }
 
-    .toolbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .toolbar-label { font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin-right: 4px; }
+    .tag-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tag { font-size: 12px; font-weight: 600; padding: 3px 11px; border-radius: 6px; }
+    .tag-b { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-border); }
+    .tag-p { background: var(--purple-bg); color: var(--purple); border: 1px solid var(--purple-border); }
+    .tag-g { background: var(--emerald-bg); color: var(--emerald); border: 1px solid var(--emerald-border); }
+    .tag-a { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-border); }
 
-    .btn-pill {
-      text-decoration: none;
-      font-size: 12.5px;
-      font-weight: 600;
-      padding: 6px 13px;
-      border-radius: 8px;
-      border: 1px solid var(--border-color);
-      background: var(--bg-card-alt);
-      color: var(--text-secondary);
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .btn-pill:hover, .btn-pill.active {
-      color: var(--text-primary);
-      border-color: var(--accent-blue);
-      background: rgba(56, 189, 248, 0.16);
-    }
+    .paper-header h1 { font-size: 30px; font-weight: 800; color: #0f172a; margin-bottom: 10px; }
+    .paper-header p { font-size: 15.5px; color: var(--text-muted); max-width: 980px; }
 
-    /* Hero */
-    .hero {
-      background: var(--hero-grad);
-      border: 1px solid var(--border-color);
-      border-radius: 16px;
-      padding: 34px 40px;
-      margin-bottom: 26px;
-      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.2);
+    /* Narrative Progress Bar */
+    .flow-banner {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 24px;
+      padding-top: 22px;
+      border-top: 1px dashed var(--border);
     }
-    .hero-badges { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
-    .badge {
-      font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px;
-      letter-spacing: 0.4px; text-transform: uppercase;
-    }
-    .badge-blue { background: rgba(56, 189, 248, 0.15); color: var(--accent-blue); border: 1px solid rgba(56, 189, 248, 0.35); }
-    .badge-green { background: rgba(74, 222, 128, 0.15); color: var(--accent-green); border: 1px solid rgba(74, 222, 128, 0.35); }
-    .badge-purple { background: rgba(192, 132, 252, 0.15); color: var(--accent-purple); border: 1px solid rgba(192, 132, 252, 0.35); }
-    .badge-amber { background: rgba(251, 191, 36, 0.15); color: var(--accent-amber); border: 1px solid rgba(251, 191, 36, 0.35); }
-
-    .hero h1 { font-size: 30px; font-weight: 800; margin-bottom: 10px; }
-    .hero p { color: var(--text-secondary); font-size: 15.5px; max-width: 980px; }
-
-    /* Interactive Diagram Tabs */
-    .view-tabs {
+    .flow-step {
       display: flex;
-      gap: 10px;
-      margin-bottom: 18px;
-      border-bottom: 1px solid var(--border-color);
-      padding-bottom: 12px;
-      flex-wrap: wrap;
-    }
-    .tab-btn {
-      font-size: 14px;
-      font-weight: 700;
-      padding: 9px 18px;
+      align-items: center;
+      gap: 12px;
+      background: var(--bg-subtle);
+      padding: 12px 16px;
       border-radius: 8px;
-      border: 1px solid var(--border-color);
-      background: var(--bg-card-alt);
-      color: var(--text-secondary);
-      cursor: pointer;
-      transition: all 0.2s;
+      border: 1px solid var(--border);
     }
-    .tab-btn.active {
-      background: var(--accent-blue);
-      color: #050811;
-      border-color: var(--accent-blue);
+    .flow-num {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: var(--blue); color: #fff;
+      font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
     }
+    .flow-text { font-size: 13.5px; font-weight: 600; color: #1e293b; }
+    .flow-sub { font-size: 12px; color: var(--text-muted); font-weight: 400; display: block; }
 
-    .tab-pane { display: none; }
-    .tab-pane.active { display: block; }
-
-    /* Section */
+    /* Section Card */
     .section {
       background: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 14px;
-      padding: 28px 32px;
-      margin-bottom: 26px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 30px 36px;
+      margin-bottom: 28px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
     }
-    .section-title {
-      display: flex; align-items: center; gap: 12px;
-      font-size: 20px; font-weight: 700;
-      margin-bottom: 20px; padding-bottom: 12px;
-      border-bottom: 1px solid var(--border-color);
+    .section h2 {
+      font-size: 20px; font-weight: 800; color: #0f172a;
+      padding-bottom: 14px; margin-bottom: 22px;
+      border-bottom: 2px solid var(--bg-subtle);
+      display: flex; align-items: center; gap: 10px;
     }
-    .section-title .dot {
-      width: 10px; height: 10px; border-radius: 50%;
-      background: var(--accent-cyan); box-shadow: 0 0 10px var(--accent-cyan);
+    .section h2::before {
+      content: ""; display: inline-block; width: 6px; height: 20px;
+      background: var(--blue); border-radius: 3px;
+    }
+    .section-lead {
+      font-size: 15px;
+      color: var(--text-muted);
+      margin-bottom: 20px;
     }
 
-    .diagram-wrapper {
-      background: var(--code-bg);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
-      padding: 22px;
+    /* Diagram Container */
+    .diagram-box {
+      background: #fcfdff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 24px;
       overflow-x: auto;
-      margin-bottom: 16px;
+      margin-bottom: 22px;
     }
     svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
 
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 20px; }
-
-    .module-card {
-      background: var(--bg-card-alt);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
+    /* Artifact Cards */
+    .artifact-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+      gap: 20px;
+    }
+    .artifact-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
       padding: 22px 24px;
+      position: relative;
     }
-    .module-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-    .module-title { font-size: 17px; font-weight: 700; }
-    .module-artifact {
-      font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px;
-      padding: 3px 9px; border-radius: 6px;
-      background: rgba(56, 189, 248, 0.15); color: var(--accent-blue); font-weight: 600;
+    .artifact-card.card-blue { border-top: 4px solid var(--blue); }
+    .artifact-card.card-purple { border-top: 4px solid var(--purple); }
+    .artifact-card.card-emerald { border-top: 4px solid var(--emerald); }
+
+    .artifact-header {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      margin-bottom: 12px;
     }
-    .module-desc { font-size: 14px; color: var(--text-secondary); margin-bottom: 14px; }
-    .feature-list { list-style: none; font-size: 13.5px; }
-    .feature-list li { position: relative; padding-left: 18px; margin-bottom: 8px; }
-    .feature-list li::before { content: "▸"; position: absolute; left: 0; color: var(--accent-blue); }
+    .artifact-name {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 17px; font-weight: 800; color: #0f172a;
+    }
+    .artifact-type {
+      font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 6px;
+    }
+    .meta-table {
+      width: 100%; font-size: 13px; margin-bottom: 14px;
+      background: var(--bg-subtle); border-radius: 6px; padding: 8px 12px;
+    }
+    .meta-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #cbd5e1; }
+    .meta-row:last-child { border-bottom: none; }
+    .meta-key { color: var(--text-muted); font-weight: 600; }
+    .meta-val { font-family: "JetBrains Mono", Consolas, monospace; color: #0f172a; font-size: 12px; }
+
+    .role-title { font-size: 14px; font-weight: 700; color: #1e293b; margin-bottom: 8px; }
+    .role-list { list-style: none; font-size: 13.5px; color: #334155; }
+    .role-list li { position: relative; padding-left: 16px; margin-bottom: 7px; }
+    .role-list li::before { content: "•"; position: absolute; left: 2px; color: var(--blue); font-weight: bold; }
+
+    /* Two Column Layout */
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 24px; }
+
+    .info-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px 22px;
+    }
+    .info-box h3 { font-size: 15.5px; font-weight: 700; color: #0f172a; margin-bottom: 10px; }
 
     code {
-      font-family: "JetBrains Mono", Consolas, Monaco, monospace; font-size: 12.5px;
-      background: rgba(56, 189, 248, 0.12); color: var(--accent-blue);
-      padding: 2px 6px; border-radius: 4px;
+      font-family: "JetBrains Mono", Consolas, monospace; font-size: 12.5px;
+      background: #e2e8f0; color: #0f172a; padding: 2px 6px; border-radius: 4px;
     }
     pre {
-      background: var(--code-bg); border: 1px solid var(--border-color); border-radius: 10px;
-      padding: 16px 20px; overflow-x: auto;
-      font-family: "JetBrains Mono", Consolas, Monaco, monospace; font-size: 13px;
-      color: #e2e8f0; line-height: 1.55; margin-top: 10px;
+      background: #0f172a; color: #f8fafc; padding: 16px 20px; border-radius: 8px;
+      font-family: "JetBrains Mono", Consolas, monospace; font-size: 13px;
+      overflow-x: auto; line-height: 1.6;
     }
 
-    .step-timeline {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-      gap: 14px; margin-top: 16px;
+    table.data-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    table.data-table th, table.data-table td {
+      text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border);
     }
-    .step-box {
-      background: var(--bg-card-alt); border: 1px solid var(--border-color);
-      border-left: 3px solid var(--accent-cyan); border-radius: 8px; padding: 14px 16px;
+    table.data-table th {
+      background: #e2e8f0; color: #1e293b; font-weight: 700; font-size: 12.5px;
     }
-    .step-num { font-size: 11px; font-weight: 700; color: var(--accent-cyan); text-transform: uppercase; margin-bottom: 4px; }
-    .step-name { font-size: 14.5px; font-weight: 700; margin-bottom: 6px; }
-    .step-detail { font-size: 12.5px; color: var(--text-secondary); }
+
+    /* Phase Cards for Part 3 */
+    .phase-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 16px;
+      margin-top: 18px;
+    }
+    .phase-card {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px 18px;
+    }
+    .phase-tag {
+      display: inline-block; font-size: 11px; font-weight: 700;
+      padding: 2px 8px; border-radius: 4px; margin-bottom: 8px;
+    }
+    .phase-card h4 { font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 8px; }
+    .phase-card p { font-size: 13px; color: var(--text-muted); }
   </style>
 </head>
 <body>
   <div class="container">
-    <!-- Top Multi-Version & Theme Switcher -->
-    <div class="toolbar">
-      <div class="toolbar-group">
-        <span class="toolbar-label">独立版本页面:</span>
-        <a href="architecture_v1_dark.html" class="btn-pill">V1 · 暗黑科技蓝图版</a>
-        <a href="architecture_v2_light.html" class="btn-pill">V2 · 极简亮白学术版</a>
-        <a href="architecture_v3_sequence.html" class="btn-pill">V3 · 时序与内存布局版</a>
-        <a href="architecture.html" class="btn-pill active">V4 · 全能交互多视图版</a>
+    <!-- Top Header -->
+    <header class="paper-header">
+      <div class="tag-row">
+        <span class="tag tag-b">1. 编译三大核心产物</span>
+        <span class="tag tag-p">2. 产物职责与部署运行</span>
+        <span class="tag tag-g">3. 跨进程通信、注入与远控交互</span>
       </div>
-      <div class="toolbar-group">
-        <span class="toolbar-label">当前页配色主题:</span>
-        <button class="btn-pill active" onclick="setTheme('dark', this)">深邃蓝图 (Dark)</button>
-        <button class="btn-pill" onclick="setTheme('light', this)">学术白皮书 (Light)</button>
-        <button class="btn-pill" onclick="setTheme('cyber', this)">赛博霓虹 (Cyber)</button>
-      </div>
-    </div>
-
-    <!-- Hero -->
-    <header class="hero">
-      <div class="hero-badges">
-        <span class="badge badge-blue">Android ARM / ARM64 / x86</span>
-        <span class="badge badge-green">Ptrace Remote Injection</span>
-        <span class="badge badge-purple">Isolated ClassLoader + SandHook</span>
-        <span class="badge badge-amber">WebSocket UI Layout &amp; Screenshot Inspector</span>
-      </div>
-      <h1>SharkInject 系统架构与技术说明书</h1>
+      <h1>SharkInject 项目架构与运行机制说明书</h1>
       <p>
-        一套面向 Android 平台的跨进程注入、动态 Dex 加载、ART 方法 Hook 与远程 UI 实时检视框架。
-        通过三段式架构（<strong>SharkInject CLI 注入器</strong> → <strong>libLoadModule.so 桥接层</strong> → <strong>classes.dex 业务载荷</strong>）实现从 Native 远程进程控制到 Java 视图层数据提取的全链路贯通。
+        SharkInject 是一个针对 Android 平台（支持 ARM / ARM64）的跨进程动态注入与 UI 远控检视项目。
+        为了清晰理解整个项目，本文按照 <strong>“编译生成了什么产物 → 这些产物各有什么用、如何部署运行 → 运行后多个进程之间如何通信配合完成注入与远控”</strong> 的顺序展开说明。
       </p>
+
+      <div class="flow-banner">
+        <div class="flow-step">
+          <span class="flow-num">1</span>
+          <div class="flow-text">
+            第一步：认识编译产物
+            <span class="flow-sub">CMake 与 Gradle 编译出的 3 个核心文件</span>
+          </div>
+        </div>
+        <div class="flow-step">
+          <span class="flow-num">2</span>
+          <div class="flow-text">
+            第二步：产物作用与如何运行
+            <span class="flow-sub">推送至手机 /data/local/tmp 并启动注入命令</span>
+          </div>
+        </div>
+        <div class="flow-step">
+          <span class="flow-num">3</span>
+          <div class="flow-text">
+            第三步：进程间通信与注入协作
+            <span class="flow-sub">Shell 注入进程 ↔ 目标 App 进程 ↔ PC 远控端</span>
+          </div>
+        </div>
+      </div>
     </header>
 
-    <!-- 1. 多视图交互架构区 -->
+    <!-- ================================================================= -->
+    <!-- 第一部分：编译产物与各自作用 -->
+    <!-- ================================================================= -->
     <section class="section">
-      <h2 class="section-title"><span class="dot"></span>1. 核心架构视图切换 (Interactive Architecture Diagrams)</h2>
-      <div class="view-tabs">
-        <button class="tab-btn active" onclick="switchTab('tab-topology', this)">视图 A：全链路系统拓扑图</button>
-        <button class="tab-btn" onclick="switchTab('tab-sequence', this)">视图 B：跨进程调用时序图</button>
-        <button class="tab-btn" onclick="switchTab('tab-memory', this)">视图 C：远程内存与双 ClassLoader 模型</button>
+      <h2>第一部分：项目编译产物与核心作用 (Build Artifacts &amp; Roles)</h2>
+      <p class="section-lead">
+        本项目虽然以 Android Studio 工程形式组织，但<strong>最终目的并不是在手机上安装一个普通 APK</strong>，而是通过构建任务（<code>./gradlew assembleDebug</code>）利用 NDK/CMake 和 D8 编译器生成以下 <strong>3 个互相配合的核心产物文件</strong>：
+      </p>
+
+      <!-- 构建管线 SVG 图 -->
+      <div class="diagram-box">
+        <svg viewBox="0 0 1060 230" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+            </marker>
+            <marker id="arrP" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed" />
+            </marker>
+            <marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" />
+            </marker>
+          </defs>
+
+          <!-- Source Column -->
+          <rect x="20" y="18" width="290" height="55" rx="8" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.5" />
+          <text x="35" y="42" fill="#1d4ed8" font-size="13" font-weight="bold">源码 1：app/src/main/cpp/PtraceInject/</text>
+          <text x="35" y="60" fill="#475569" font-size="11.5">main.cpp / PtraceInject.cpp / ptrace_utils.cpp</text>
+
+          <rect x="20" y="88" width="290" height="55" rx="8" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1.5" />
+          <text x="35" y="112" fill="#6d28d9" font-size="13" font-weight="bold">源码 2：app/src/main/cpp/InjectModule/</text>
+          <text x="35" y="130" fill="#475569" font-size="11.5">InjectModule.cpp / fake_dlfcn.cpp / load_dex.cpp</text>
+
+          <rect x="20" y="158" width="290" height="55" rx="8" fill="#ecfdf5" stroke="#34d399" stroke-width="1.5" />
+          <text x="35" y="182" fill="#047857" font-size="13" font-weight="bold">源码 3：app/src/main/java/com/app/*</text>
+          <text x="35" y="200" fill="#475569" font-size="11.5">Entry / LogicEntry / ContextUtils / ViewManager</text>
+
+          <!-- Compiler Column -->
+          <rect x="385" y="18" width="230" height="55" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+          <text x="500" y="42" text-anchor="middle" fill="#0f172a" font-size="12.5" font-weight="bold">NDK CMake (add_executable)</text>
+          <text x="500" y="60" text-anchor="middle" fill="#64748b" font-size="11.5">编译为 Linux/Android 可执行程序</text>
+
+          <rect x="385" y="88" width="230" height="55" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+          <text x="500" y="112" text-anchor="middle" fill="#0f172a" font-size="12.5" font-weight="bold">NDK CMake (add_library SHARED)</text>
+          <text x="500" y="130" text-anchor="middle" fill="#64748b" font-size="11.5">编译为 Native 动态链接库</text>
+
+          <rect x="385" y="158" width="230" height="55" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" />
+          <text x="500" y="182" text-anchor="middle" fill="#0f172a" font-size="12.5" font-weight="bold">javac + D8 (mergeDexDebug)</text>
+          <text x="500" y="200" text-anchor="middle" fill="#64748b" font-size="11.5">打包代码与 SandHook/WS 依赖</text>
+
+          <!-- Output Artifacts Column -->
+          <rect x="690" y="18" width="350" height="55" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2" />
+          <text x="708" y="42" fill="#1e40af" font-size="14" font-weight="bold">产物 ①：SharkInject (ELF 可执行文件)</text>
+          <text x="708" y="60" fill="#1e3a8a" font-size="11.5" font-family="monospace">app/libs/&lt;abi&gt;/SharkInject</text>
+
+          <rect x="690" y="88" width="350" height="55" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2" />
+          <text x="708" y="112" fill="#5b21b6" font-size="14" font-weight="bold">产物 ②：libLoadModule.so (桥接动态库)</text>
+          <text x="708" y="130" fill="#4c1d95" font-size="11.5" font-family="monospace">app/libs/&lt;abi&gt;/libLoadModule.so</text>
+
+          <rect x="690" y="158" width="350" height="55" rx="8" fill="#d1fae5" stroke="#059669" stroke-width="2" />
+          <text x="708" y="182" fill="#065f46" font-size="14" font-weight="bold">产物 ③：classes.dex (Java 业务载荷)</text>
+          <text x="708" y="200" fill="#064e3b" font-size="11.5" font-family="monospace">app/build/intermediates/dex/.../classes.dex</text>
+
+          <!-- Arrows -->
+          <line x1="310" y1="45" x2="382" y2="45" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrB)" />
+          <line x1="615" y1="45" x2="687" y2="45" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrB)" />
+
+          <line x1="310" y1="115" x2="382" y2="115" stroke="#7c3aed" stroke-width="1.8" marker-end="url(#arrP)" />
+          <line x1="615" y1="115" x2="687" y2="115" stroke="#7c3aed" stroke-width="1.8" marker-end="url(#arrP)" />
+
+          <line x1="310" y1="185" x2="382" y2="185" stroke="#059669" stroke-width="1.8" marker-end="url(#arrG)" />
+          <line x1="615" y1="185" x2="687" y2="185" stroke="#059669" stroke-width="1.8" marker-end="url(#arrG)" />
+        </svg>
       </div>
 
-      <!-- Tab A: Topology -->
-      <div id="tab-topology" class="tab-pane active">
-        <div class="diagram-wrapper">
-          <svg viewBox="0 0 1120 560" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="boxBlue" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#0f2942" />
-                <stop offset="100%" stop-color="#0a192f" />
-              </linearGradient>
-              <linearGradient id="boxPurple" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#2a1746" />
-                <stop offset="100%" stop-color="#170f2b" />
-              </linearGradient>
-              <linearGradient id="boxGreen" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#0f3328" />
-                <stop offset="100%" stop-color="#081c16" />
-              </linearGradient>
-              <linearGradient id="boxAmber" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#3b2610" />
-                <stop offset="100%" stop-color="#1f1408" />
-              </linearGradient>
-              <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
-              </marker>
-              <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc" />
-              </marker>
-              <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#4ade80" />
-              </marker>
-              <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
-              </marker>
-            </defs>
-
-            <rect x="20" y="20" width="290" height="520" rx="12" fill="#0d1526" stroke="#263554" stroke-width="1.5" stroke-dasharray="6 4" />
-            <text x="40" y="50" fill="#38bdf8" font-size="14" font-weight="bold">ROOT / ADB SHELL 进程空间</text>
-            <text x="40" y="70" fill="#64748b" font-size="12">/data/local/tmp/SharkInject (ELF)</text>
-
-            <rect x="40" y="95" width="250" height="95" rx="8" fill="url(#boxBlue)" stroke="#38bdf8" stroke-width="1.5" />
-            <text x="55" y="120" fill="#ffffff" font-size="13.5" font-weight="bold">1. CLI 参数解析 &amp; 进程定位</text>
-            <text x="55" y="142" fill="#94a3b8" font-size="11.5">• 解析 -f / -n &lt;pkg&gt; / -p &lt;pid&gt; / -so / -d</text>
-            <text x="55" y="160" fill="#94a3b8" font-size="11.5">• cmd package / am start 启动目标</text>
-            <text x="55" y="178" fill="#94a3b8" font-size="11.5">• 遍历 /proc/&lt;pid&gt;/cmdline 精确匹配 PID</text>
-
-            <rect x="40" y="215" width="250" height="100" rx="8" fill="url(#boxBlue)" stroke="#38bdf8" stroke-width="1.5" />
-            <text x="55" y="240" fill="#ffffff" font-size="13.5" font-weight="bold">2. SELinux 与远程符号计算</text>
-            <text x="55" y="262" fill="#94a3b8" font-size="11.5">• setxattr 设置 SO 为 system_file:s0</text>
-            <text x="55" y="280" fill="#94a3b8" font-size="11.5">• 对比 /proc/self/maps 与 /proc/pid/maps</text>
-            <text x="55" y="298" fill="#94a3b8" font-size="11.5">• 计算远程 mmap / dlopen / dlsym 偏移</text>
-
-            <rect x="40" y="340" width="250" height="175" rx="8" fill="url(#boxBlue)" stroke="#38bdf8" stroke-width="1.5" />
-            <text x="55" y="365" fill="#ffffff" font-size="13.5" font-weight="bold">3. Ptrace 远程调用引擎</text>
-            <text x="55" y="388" fill="#94a3b8" font-size="11.5">• PTRACE_ATTACH &amp; 保存 OriginalRegs</text>
-            <text x="55" y="406" fill="#94a3b8" font-size="11.5">• 修正 LR = Remote libc.so Base (SDK&gt;23)</text>
-            <text x="55" y="424" fill="#94a3b8" font-size="11.5">• 远程调用 mmap(RW) 写入 3 段字符串:</text>
-            <text x="65" y="442" fill="#38bdf8" font-size="11" font-family="monospace">[lib_path]\0[entry]\0[dex_path]\0</text>
-            <text x="55" y="460" fill="#94a3b8" font-size="11.5">• 远程调用 dlopen → dlsym → entry()</text>
-            <text x="55" y="478" fill="#94a3b8" font-size="11.5">• 恢复 OriginalRegs &amp; PTRACE_DETACH</text>
-
-            <line x1="165" y1="190" x2="165" y2="213" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrowCyan)" />
-            <line x1="165" y1="315" x2="165" y2="338" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrowCyan)" />
-
-            <rect x="345" y="20" width="525" height="520" rx="12" fill="#0d1526" stroke="#475569" stroke-width="1.5" />
-            <text x="365" y="50" fill="#c084fc" font-size="14" font-weight="bold">TARGET APP 目标应用进程空间</text>
-            <text x="365" y="70" fill="#64748b" font-size="12">Native Bridge (libLoadModule.so)  +  Java Payload (classes.dex)</text>
-
-            <rect x="365" y="95" width="485" height="190" rx="10" fill="url(#boxPurple)" stroke="#c084fc" stroke-width="1.5" />
-            <text x="385" y="120" fill="#e9d5ff" font-size="14" font-weight="bold">Native 注入桥接层: libLoadModule.so (InjectModule)</text>
-
-            <rect x="385" y="135" width="215" height="130" rx="6" fill="#140d24" stroke="#9333ea" stroke-width="1" />
-            <text x="397" y="156" fill="#c084fc" font-size="12.5" font-weight="bold">A. 异步线程与 JavaVM 获取</text>
-            <text x="397" y="176" fill="#cbd5e1" font-size="11.5">• entry() 深拷贝 dex_path 参数</text>
-            <text x="397" y="194" fill="#cbd5e1" font-size="11.5">• pthread_create 启动脱离线程</text>
-            <text x="397" y="212" fill="#cbd5e1" font-size="11.5">• fake_dlopen 解析 libandroid_runtime</text>
-            <text x="397" y="230" fill="#cbd5e1" font-size="11.5">• 读取 AndroidRuntime::mJavaVM</text>
-            <text x="397" y="248" fill="#cbd5e1" font-size="11.5">• AttachCurrentThread 获取 JNIEnv*</text>
-
-            <rect x="620" y="135" width="210" height="130" rx="6" fill="#140d24" stroke="#9333ea" stroke-width="1" />
-            <text x="632" y="156" fill="#c084fc" font-size="12.5" font-weight="bold">B. 双模式 Dex 加载器 (load_dex)</text>
-            <text x="632" y="176" fill="#cbd5e1" font-size="11.5">• 反射 ApplicationLoaders.mLoaders</text>
-            <text x="632" y="194" fill="#cbd5e1" font-size="11.5">  提取宿主 appPathClassLoader</text>
-            <text x="632" y="212" fill="#4ade80" font-size="11.5">• 模式1(默认): 新建独立 PathClassLoader</text>
-            <text x="632" y="230" fill="#cbd5e1" font-size="11.5">• 模式2: 插入宿主 dexElements 数组</text>
-            <text x="632" y="248" fill="#cbd5e1" font-size="11.5">• 反射调用 Entry.onLoad() 后 Detach</text>
-
-            <line x1="600" y1="200" x2="618" y2="200" stroke="#c084fc" stroke-width="1.5" marker-end="url(#arrowPurple)" />
-
-            <rect x="365" y="310" width="485" height="205" rx="10" fill="url(#boxGreen)" stroke="#4ade80" stroke-width="1.5" />
-            <text x="385" y="335" fill="#bbf7d0" font-size="14" font-weight="bold">Java 业务载荷层: classes.dex (com.app.*)</text>
-
-            <rect x="385" y="350" width="215" height="145" rx="6" fill="#061510" stroke="#22c55e" stroke-width="1" />
-            <text x="397" y="372" fill="#4ade80" font-size="12.5" font-weight="bold">C. 上下文反射与 SandHook</text>
-            <text x="397" y="392" fill="#cbd5e1" font-size="11.5">• Entry.onLoad → LogicEntry</text>
-            <text x="397" y="410" fill="#cbd5e1" font-size="11.5">• SandHook (XposedCompat) Hook</text>
-            <text x="397" y="428" fill="#cbd5e1" font-size="11.5">  android.app.Activity.onCreate</text>
-            <text x="397" y="446" fill="#cbd5e1" font-size="11.5">• ContextUtils 反射 ActivityThread</text>
-            <text x="397" y="464" fill="#cbd5e1" font-size="11.5">  获取 Application 与活跃 Activity</text>
-            <text x="397" y="482" fill="#cbd5e1" font-size="11.5">• callOnUiThreadSync 同步主线程调度</text>
-
-            <rect x="620" y="350" width="210" height="145" rx="6" fill="#061510" stroke="#22c55e" stroke-width="1" />
-            <text x="632" y="372" fill="#4ade80" font-size="12.5" font-weight="bold">D. UI 视图树与 Canvas 截屏</text>
-            <text x="632" y="392" fill="#cbd5e1" font-size="11.5">• ViewManager 递归遍历 DecorView</text>
-            <text x="632" y="410" fill="#cbd5e1" font-size="11.5">  提取坐标/宽高/Text/ID → ViewInfo</text>
-            <text x="632" y="428" fill="#cbd5e1" font-size="11.5">• ScreenShot 在 UI 主线程创建</text>
-            <text x="632" y="446" fill="#cbd5e1" font-size="11.5">  Canvas 绘制 DecorView 并裁剪状态栏</text>
-            <text x="632" y="464" fill="#cbd5e1" font-size="11.5">• JWebSocketClient 长连接与心跳重连</text>
-
-            <line x1="600" y1="422" x2="618" y2="422" stroke="#4ade80" stroke-width="1.5" marker-end="url(#arrowGreen)" />
-            <line x1="725" y1="265" x2="725" y2="308" stroke="#c084fc" stroke-width="2" marker-end="url(#arrowPurple)" />
-            <text x="735" y="293" fill="#c084fc" font-size="11.5">JNI CallStaticVoidMethod</text>
-
-            <path d="M 290 425 L 325 425 L 325 190 L 363 190" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowCyan)" />
-            <text x="296" y="180" fill="#38bdf8" font-size="11.5" font-weight="bold">ptrace_call</text>
-
-            <rect x="895" y="20" width="205" height="520" rx="12" fill="#0d1526" stroke="#263554" stroke-width="1.5" stroke-dasharray="6 4" />
-            <text x="915" y="50" fill="#fbbf24" font-size="14" font-weight="bold">PC 远控服务端</text>
-            <text x="915" y="70" fill="#64748b" font-size="12">ws://&lt;host&gt;:9873</text>
-
-            <rect x="915" y="340" width="165" height="165" rx="8" fill="url(#boxAmber)" stroke="#fbbf24" stroke-width="1.5" />
-            <text x="928" y="368" fill="#fde68a" font-size="13" font-weight="bold">WebSocket Inspector</text>
-            <text x="928" y="395" fill="#cbd5e1" font-size="11.5">下发指令:</text>
-            <text x="928" y="413" fill="#fbbf24" font-size="11" font-family="monospace">• GET_LAYOUT</text>
-            <text x="928" y="431" fill="#fbbf24" font-size="11" font-family="monospace">• GET_LAYOUT_IMG</text>
-            <text x="928" y="458" fill="#cbd5e1" font-size="11.5">接收数据:</text>
-            <text x="928" y="476" fill="#4ade80" font-size="11">• ViewInfo JSON 树</text>
-            <text x="928" y="494" fill="#4ade80" font-size="11">• PNG 截图二进制流</text>
-
-            <line x1="832" y1="405" x2="912" y2="405" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arrowAmber)" />
-            <line x1="912" y1="440" x2="832" y2="440" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arrowAmber)" />
-            <text x="852" y="396" fill="#fbbf24" font-size="11">WS 响应</text>
-            <text x="852" y="458" fill="#fbbf24" font-size="11">WS 指令</text>
-          </svg>
-        </div>
-      </div>
-
-      <!-- Tab B: Sequence Diagram -->
-      <div id="tab-sequence" class="tab-pane">
-        <div class="diagram-wrapper">
-          <svg viewBox="0 0 1120 660" xmlns="http://www.w3.org/2000/svg">
-            <rect x="35" y="15" width="165" height="44" rx="8" fill="#102a3a" stroke="#38bdf8" stroke-width="1.5" />
-            <text x="117" y="42" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="bold">SharkInject (CLI)</text>
-            <line x1="117" y1="59" x2="117" y2="635" stroke="#334155" stroke-width="2" stroke-dasharray="6 4" />
-
-            <rect x="260" y="15" width="175" height="44" rx="8" fill="#231c38" stroke="#c084fc" stroke-width="1.5" />
-            <text x="347" y="42" text-anchor="middle" fill="#c084fc" font-size="13" font-weight="bold">Target Main Thread</text>
-            <line x1="347" y1="59" x2="347" y2="635" stroke="#334155" stroke-width="2" stroke-dasharray="6 4" />
-
-            <rect x="490" y="15" width="180" height="44" rx="8" fill="#2d162c" stroke="#f472b6" stroke-width="1.5" />
-            <text x="580" y="42" text-anchor="middle" fill="#f472b6" font-size="13" font-weight="bold">libLoadModule.so</text>
-            <line x1="580" y1="59" x2="580" y2="635" stroke="#334155" stroke-width="2" stroke-dasharray="6 4" />
-
-            <rect x="725" y="15" width="175" height="44" rx="8" fill="#0f2e22" stroke="#4ade80" stroke-width="1.5" />
-            <text x="812" y="42" text-anchor="middle" fill="#4ade80" font-size="13" font-weight="bold">classes.dex Payload</text>
-            <line x1="812" y1="59" x2="812" y2="635" stroke="#334155" stroke-width="2" stroke-dasharray="6 4" />
-
-            <rect x="945" y="15" width="145" height="44" rx="8" fill="#332610" stroke="#fbbf24" stroke-width="1.5" />
-            <text x="1017" y="42" text-anchor="middle" fill="#fbbf24" font-size="13" font-weight="bold">WebSocket Server</text>
-            <line x1="1017" y1="59" x2="1017" y2="635" stroke="#334155" stroke-width="2" stroke-dasharray="6 4" />
-
-            <line x1="117" y1="100" x2="342" y2="100" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrowCyan)" />
-            <text x="230" y="93" text-anchor="middle" fill="#e2e8f0" font-size="11.5">1. PTRACE_ATTACH &amp; 保存 OriginalRegs</text>
-
-            <line x1="117" y1="142" x2="342" y2="142" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrowCyan)" />
-            <text x="230" y="135" text-anchor="middle" fill="#e2e8f0" font-size="11.5">2. ptrace_call(mmap, 0x4000, RW) + POKETEXT 写入路径参数</text>
-
-            <line x1="117" y1="184" x2="342" y2="184" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrowCyan)" />
-            <text x="230" y="177" text-anchor="middle" fill="#e2e8f0" font-size="11.5">3. ptrace_call(dlopen, "libLoadModule.so") &amp; dlsym("entry")</text>
-
-            <line x1="117" y1="226" x2="342" y2="226" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrowCyan)" />
-            <text x="230" y="219" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="bold">4. ptrace_call(entry, "/data/local/tmp/classes.dex")</text>
-
-            <line x1="347" y1="242" x2="575" y2="242" stroke="#c084fc" stroke-width="1.5" marker-end="url(#arrowPurple)" />
-            <text x="461" y="235" text-anchor="middle" fill="#c084fc" font-size="11.5">5. strdup(dex_path) &amp; pthread_create(_clientInit)</text>
-
-            <line x1="117" y1="280" x2="342" y2="280" stroke="#4ade80" stroke-width="1.5" marker-end="url(#arrowGreen)" />
-            <text x="230" y="273" text-anchor="middle" fill="#4ade80" font-size="11.5">6. 恢复 OriginalRegs &amp; PTRACE_DETACH</text>
-
-            <line x1="580" y1="335" x2="807" y2="335" stroke="#c084fc" stroke-width="1.5" marker-end="url(#arrowPurple)" />
-            <text x="693" y="328" text-anchor="middle" fill="#e2e8f0" font-size="11.5">7. fake_dlopen 解析 mJavaVM → AttachCurrentThread</text>
-
-            <line x1="580" y1="385" x2="807" y2="385" stroke="#c084fc" stroke-width="1.5" marker-end="url(#arrowPurple)" />
-            <text x="693" y="378" text-anchor="middle" fill="#e2e8f0" font-size="11.5">8. 创建独立 PathClassLoader 加载 classes.dex</text>
-
-            <line x1="580" y1="435" x2="807" y2="435" stroke="#4ade80" stroke-width="1.8" marker-end="url(#arrowGreen)" />
-            <text x="693" y="428" text-anchor="middle" fill="#4ade80" font-size="11.5" font-weight="bold">9. CallStaticVoidMethod(Entry, "onLoad", appClassLoader)</text>
-
-            <line x1="812" y1="490" x2="1012" y2="490" stroke="#4ade80" stroke-width="1.5" marker-end="url(#arrowGreen)" />
-            <text x="912" y="483" text-anchor="middle" fill="#e2e8f0" font-size="11.5">10. 建立 WebSocket 连接 (connectBlocking)</text>
-
-            <line x1="1017" y1="535" x2="817" y2="535" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrowAmber)" />
-            <text x="917" y="528" text-anchor="middle" fill="#fbbf24" font-size="11.5">11. 发送 GET_LAYOUT / GET_LAYOUT_IMG</text>
-
-            <line x1="812" y1="575" x2="352" y2="575" stroke="#4ade80" stroke-width="1.5" marker-end="url(#arrowGreen)" />
-            <text x="582" y="568" text-anchor="middle" fill="#4ade80" font-size="11.5">12. callOnUiThreadSync 在主线程读取 DecorView &amp; Canvas 截图</text>
-
-            <line x1="812" y1="615" x2="1012" y2="615" stroke="#4ade80" stroke-width="1.8" marker-end="url(#arrowGreen)" />
-            <text x="912" y="608" text-anchor="middle" fill="#4ade80" font-size="11.5" font-weight="bold">13. 返回 ViewInfo JSON 树与 PNG 截图数据流</text>
-          </svg>
-        </div>
-      </div>
-
-      <!-- Tab C: Memory & ClassLoader Model -->
-      <div id="tab-memory" class="tab-pane">
-        <div class="diagram-wrapper">
-          <svg viewBox="0 0 1080 340" xmlns="http://www.w3.org/2000/svg">
-            <!-- Left: Remote mmap buffer -->
-            <rect x="20" y="20" width="490" height="300" rx="10" fill="#0d1526" stroke="#38bdf8" stroke-width="1.5" />
-            <text x="40" y="50" fill="#38bdf8" font-size="14" font-weight="bold">远程进程 mmap 内存布局 (0x4000 Bytes, PROT_READ | PROT_WRITE)</text>
-
-            <rect x="40" y="75" width="450" height="62" rx="6" fill="#132238" stroke="#38bdf8" />
-            <text x="55" y="98" fill="#38bdf8" font-size="12" font-family="monospace" font-weight="bold">[0x0000] remote_lib_path → dlopen(arg0)</text>
-            <text x="55" y="120" fill="#e2e8f0" font-size="12" font-family="monospace">"/data/local/tmp/libLoadModule.so\0"</text>
-
-            <rect x="40" y="152" width="450" height="62" rx="6" fill="#231836" stroke="#c084fc" />
-            <text x="55" y="175" fill="#c084fc" font-size="12" font-family="monospace" font-weight="bold">[+lib_len] remote_func_name → dlsym(arg1)</text>
-            <text x="55" y="197" fill="#e2e8f0" font-size="12" font-family="monospace">"entry\0"</text>
-
-            <rect x="40" y="229" width="450" height="62" rx="6" fill="#0f291e" stroke="#4ade80" />
-            <text x="55" y="252" fill="#4ade80" font-size="12" font-family="monospace" font-weight="bold">[+lib_len+func_len] remote_param_str → entry(arg0)</text>
-            <text x="55" y="274" fill="#e2e8f0" font-size="12" font-family="monospace">"/data/local/tmp/classes.dex\0"</text>
-
-            <!-- Right: ClassLoader Isolation -->
-            <rect x="540" y="20" width="520" height="300" rx="10" fill="#0d1526" stroke="#4ade80" stroke-width="1.5" />
-            <text x="560" y="50" fill="#4ade80" font-size="14" font-weight="bold">ART 双 ClassLoader 隔离与桥接模型</text>
-
-            <rect x="700" y="72" width="200" height="44" rx="6" fill="#1e293b" stroke="#94a3b8" />
-            <text x="800" y="99" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="bold">System / BootClassLoader</text>
-
-            <rect x="560" y="155" width="225" height="135" rx="8" fill="#132238" stroke="#38bdf8" stroke-width="1.5" />
-            <text x="672" y="180" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="bold">宿主 App PathClassLoader</text>
-            <text x="575" y="205" fill="#cbd5e1" font-size="11.5">• 负责宿主自身业务类与资源</text>
-            <text x="575" y="225" fill="#cbd5e1" font-size="11.5">• dexElements 数组保持原样</text>
-            <text x="575" y="245" fill="#38bdf8" font-size="11.5">• 由 ApplicationLoaders 反射获取</text>
-            <text x="575" y="265" fill="#38bdf8" font-size="11.5">• 供 SandHook Hook 宿主方法</text>
-
-            <rect x="815" y="155" width="225" height="135" rx="8" fill="#0f291e" stroke="#4ade80" stroke-width="1.5" />
-            <text x="927" y="180" text-anchor="middle" fill="#4ade80" font-size="13" font-weight="bold">插件独立 PathClassLoader</text>
-            <text x="830" y="205" fill="#cbd5e1" font-size="11.5">• 独立加载 classes.dex</text>
-            <text x="830" y="225" fill="#cbd5e1" font-size="11.5">• 隔离 Gson / Java-WebSocket</text>
-            <text x="830" y="245" fill="#4ade80" font-size="11.5">• Entry.onLoad 接收宿主加载器</text>
-            <text x="830" y="265" fill="#4ade80" font-size="11.5">• 跨加载器反射 ActivityThread</text>
-
-            <line x1="672" y1="155" x2="760" y2="116" stroke="#94a3b8" stroke-width="1.5" />
-            <line x1="927" y1="155" x2="840" y2="116" stroke="#94a3b8" stroke-width="1.5" />
-            <line x1="815" y1="225" x2="785" y2="225" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4 3" />
-          </svg>
-        </div>
-      </div>
-
-      <!-- 6-Step Execution Flow -->
-      <div class="step-timeline">
-        <div class="step-box">
-          <div class="step-num">Step 01</div>
-          <div class="step-name">应用启动与进程附着</div>
-          <div class="step-detail">通过 <code>cmd package resolve-activity</code> 启动目标 App，轮询 <code>/proc/pid/cmdline</code> 获取 PID 并执行 <code>ptrace_attach</code>。</div>
-        </div>
-        <div class="step-box">
-          <div class="step-num">Step 02</div>
-          <div class="step-name">远程内存分配与写入</div>
-          <div class="step-detail">计算目标进程 <code>libc.so</code> 基址，远程调用 <code>mmap(PROT_READ|PROT_WRITE)</code> 写入 SO 路径、入口函数名与 Dex 路径。</div>
-        </div>
-        <div class="step-box">
-          <div class="step-num">Step 03</div>
-          <div class="step-name">远程 dlopen 与符号调用</div>
-          <div class="step-detail">将 Android 7.0+ 的 <code>LR</code> 寄存器设为远程 <code>libc.so</code> 基址，依次远程调用 <code>dlopen</code>、<code>dlsym("entry")</code> 和 <code>entry(dex_path)</code>。</div>
-        </div>
-        <div class="step-box">
-          <div class="step-num">Step 04</div>
-          <div class="step-name">突破 NDK 限制拿 JavaVM</div>
-          <div class="step-detail"><code>entry()</code> 创建脱离线程，通过 <code>fake_dlopen</code> 解析 <code>libandroid_runtime.so</code> 符号表获取 <code>mJavaVM</code> 并 Attach 线程。</div>
-        </div>
-        <div class="step-box">
-          <div class="step-num">Step 05</div>
-          <div class="step-name">隔离 ClassLoader 加载 Dex</div>
-          <div class="step-detail">新建独立 <code>PathClassLoader</code> 加载 <code>classes.dex</code>（不污染宿主 <code>dexElements</code>），将宿主 ClassLoader 传入 <code>Entry.onLoad</code>。</div>
-        </div>
-        <div class="step-box">
-          <div class="step-num">Step 06</div>
-          <div class="step-name">SandHook 与 UI 远控</div>
-          <div class="step-detail">Hook <code>Activity.onCreate</code>，建立 WebSocket 长连接；收到指令后切回 UI 主线程抓取 View 树与 Canvas 截图。</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 2. 三大核心模块详解 -->
-    <section class="section">
-      <h2 class="section-title"><span class="dot"></span>2. 核心模块与源码结构说明</h2>
-      <div class="grid-3">
-        <div class="module-card">
-          <div class="module-header">
-            <span class="module-title">① PtraceInject 注入器</span>
-            <span class="module-artifact">ELF: SharkInject</span>
+      <!-- 三个产物的详细卡片 -->
+      <div class="artifact-grid">
+        <!-- 产物 1 -->
+        <div class="artifact-card card-blue">
+          <div class="artifact-header">
+            <span class="artifact-name">① SharkInject</span>
+            <span class="artifact-type tag-b">ELF 可执行程序</span>
           </div>
-          <p class="module-desc">运行在 Root Shell 下的命令行注入工具，负责跨进程劫持与远程函数调用。</p>
-          <ul class="feature-list">
-            <li><code>main.cpp / PtraceInject.cpp</code>：命令行参数解析（<code>-f</code>、<code>-n</code>、<code>-p</code>、<code>-so</code>、<code>-d</code>）与远程注入流程编排。</li>
-            <li><code>ptrace_utils.cpp</code>：跨架构（ARM / ARM64 / x86 / x86_64）寄存器读写、栈对齐、Android 7.0+ <code>LR</code> 返回地址保护及信号等待。</li>
-            <li><code>module_utils.cpp</code>：<code>/proc/&lt;pid&gt;/maps</code> 模块基址解析（兼容 Android 10+ APEX 路径）、SELinux 安全上下文设置与进程查找。</li>
+          <div class="meta-table">
+            <div class="meta-row"><span class="meta-key">生成路径</span><span class="meta-val">app/libs/arm64-v8a/SharkInject</span></div>
+            <div class="meta-row"><span class="meta-key">运行位置</span><span class="meta-val">手机 Root Shell 独立进程</span></div>
+            <div class="meta-row"><span class="meta-key">核心技术</span><span class="meta-val">Linux ptrace 系统调用</span></div>
+          </div>
+          <div class="role-title">产物作用（“注射器”）：</div>
+          <ul class="role-list">
+            <li>它是整个流程的<strong>发起者与控制端</strong>，在手机命令行以 Root 权限直接运行。</li>
+            <li>负责根据包名启动目标 App（如抖音）并查找其进程 <code>PID</code>。</li>
+            <li>利用 <code>ptrace</code> 暂停并劫持目标 App 进程，在目标进程内部强行调用 <code>dlopen</code>，把第二个产物 <code>libLoadModule.so</code> 塞进目标进程内存里，并调用其入口函数 <code>entry()</code>。</li>
           </ul>
         </div>
 
-        <div class="module-card">
-          <div class="module-header">
-            <span class="module-title">② InjectModule 桥接库</span>
-            <span class="module-artifact">SO: libLoadModule.so</span>
+        <!-- 产物 2 -->
+        <div class="artifact-card card-purple">
+          <div class="artifact-header">
+            <span class="artifact-name">② libLoadModule.so</span>
+            <span class="artifact-type tag-p">C++ 动态链接库</span>
           </div>
-          <p class="module-desc">被注入到目标进程内部的 Native 动态库，负责连接 Native 环境与 ART Java 虚拟机。</p>
-          <ul class="feature-list">
-            <li><code>InjectModule.cpp</code>：导出 <code>entry(const char *dex_path)</code>，拉起异步线程连接 ART 虚拟机并加载插件 Dex。</li>
-            <li><code>fake_dlfcn.cpp</code>：通过直接映射 <code>/proc/self/maps</code> 中的 ELF 节区（<code>.dynsym</code> / <code>.dynstr</code>），绕过 Android 7.0+ Namespace 限制拿 <code>mJavaVM</code>。</li>
-            <li><code>load_dex.cpp</code>：反射 <code>ApplicationLoaders.gApplicationLoaders.mLoaders</code> 提取宿主 <code>PathClassLoader</code>，支持独立加载或合并加载插件 Dex。</li>
+          <div class="meta-table">
+            <div class="meta-row"><span class="meta-key">生成路径</span><span class="meta-val">app/libs/arm64-v8a/libLoadModule.so</span></div>
+            <div class="meta-row"><span class="meta-key">运行位置</span><span class="meta-val">被注入到目标 App 进程空间内</span></div>
+            <div class="meta-row"><span class="meta-key">核心技术</span><span class="meta-val">fake_dlopen + JNI 反射加载</span></div>
+          </div>
+          <div class="role-title">产物作用（“C++ 到 Java 的桥梁”）：</div>
+          <ul class="role-list">
+            <li><code>ptrace</code> 只能调用 C/C++ 的 Native 函数，无法直接运行 Java 代码；而这个 <code>.so</code> 就是打通 Native 与 Java 虚拟机的桥梁。</li>
+            <li>它在被注入目标 App 后，立即开启一个后台 C++ 线程，让 <code>SharkInject</code> 可以马上脱离（Detach）不卡死目标 App。</li>
+            <li>在后台线程里通过解析 <code>libandroid_runtime.so</code> 拿到目标进程的全局 <code>JavaVM*</code> 和 <code>JNIEnv*</code>，创建一个独立的 <code>PathClassLoader</code> 把第三个产物 <code>classes.dex</code> 加载进虚拟机，并反射调用 Java 入口方法 <code>Entry.onLoad()</code>。</li>
           </ul>
         </div>
 
-        <div class="module-card">
-          <div class="module-header">
-            <span class="module-title">③ Java Payload 业务载荷</span>
-            <span class="module-artifact">DEX: classes.dex</span>
+        <!-- 产物 3 -->
+        <div class="artifact-card card-emerald">
+          <div class="artifact-header">
+            <span class="artifact-name">③ classes.dex</span>
+            <span class="artifact-type tag-g">Dalvik/ART 字节码</span>
           </div>
-          <p class="module-desc">在目标进程内运行的 Java 插件代码，提供方法 Hook、上下文提取与远程 UI 检视能力。</p>
-          <ul class="feature-list">
-            <li><code>Entry.java / AbstractEntry.java</code>：插件入口，集成 <code>SandHook (xposedcompat)</code>，默认 Hook <code>Activity.onCreate</code>。</li>
-            <li><code>ContextUtils.java</code>：反射 <code>ActivityThread</code> 获取全局 <code>Application</code> 与当前前台活跃 <code>Activity</code>，提供 <code>callOnUiThreadSync</code> 主线程调度器。</li>
-            <li><code>LogicEntry / ViewManager / ScreenShot</code>：通过 WebSocket 接收指令，在主线程递归序列化 DecorView 控件树并使用 Canvas 渲染无损截图。</li>
+          <div class="meta-table">
+            <div class="meta-row"><span class="meta-key">生成路径</span><span class="meta-val">build/intermediates/dex/.../classes.dex</span></div>
+            <div class="meta-row"><span class="meta-key">运行位置</span><span class="meta-val">目标 App 的 ART 虚拟机内</span></div>
+            <div class="meta-row"><span class="meta-key">核心技术</span><span class="meta-val">SandHook + 反射 + WebSocket</span></div>
+          </div>
+          <div class="role-title">产物作用（“真正干活的业务载荷”）：</div>
+          <ul class="role-list">
+            <li>包含 <code>com.app.*</code> 下的所有 Java 代码以及打包进来的 <code>SandHook (Xposed 兼容层)</code>、<code>Java-WebSocket</code>、<code>Gson</code> 库。</li>
+            <li><code>Entry.onLoad()</code> 被唤醒后，一方面用 SandHook 挂载 <code>Activity.onCreate</code> 钩子，另一方面反射 <code>ActivityThread</code> 获取目标 App 当前正在运行的所有 <code>Activity</code> 实例。</li>
+            <li>启动 WebSocket 客户端连接 PC 服务端，根据远端指令实时提取目标 App 的 UI 控件树（JSON）或截取高清屏幕图像发回 PC。</li>
           </ul>
         </div>
       </div>
     </section>
 
-    <!-- 3. 快速使用与构建指南 -->
+    <!-- ================================================================= -->
+    <!-- 第二部分：如何部署与运行这些产物 -->
+    <!-- ================================================================= -->
     <section class="section">
-      <h2 class="section-title"><span class="dot"></span>3. 构建与命令行使用指南</h2>
+      <h2>第二部分：这些产物如何部署与运行 (Deployment &amp; Execution)</h2>
+      <p class="section-lead">
+        三个产物编译完成后，必须放到已 Root 的 Android 设备的同一工作目录（默认均为 <code>/data/local/tmp/</code>）下配合运行。项目提供了 <strong>Gradle 一键全自动运行</strong> 和 <strong>命令行手动运行</strong> 两种方式：
+      </p>
+
       <div class="grid-2">
-        <div>
-          <h3 style="font-size: 15px; color: var(--accent-cyan); margin-bottom: 8px;">命令行参数说明</h3>
-          <pre>Usage: ./SharkInject [-f] [-n &lt;package_name&gt; | -p &lt;pid&gt;] [-so &lt;so_path&gt;] [-d &lt;dex_path&gt;]
-
-  -f              注入前自动解析 MAIN Activity 并启动目标 App
-  -n &lt;pkg_name&gt;   指定目标应用包名 (自动查找进程 PID)
-  -p &lt;pid&gt;        直接指定目标进程 PID
-  -so &lt;so_path&gt;   指定注入的桥接 SO 路径 (默认: ./libLoadModule.so)
-  -d &lt;dex_path&gt;   指定加载的业务 DEX 路径 (默认: ./classes.dex)</pre>
+        <div class="info-box">
+          <h3>方式 A：通过 Gradle Task 一键自动部署并运行</h3>
+          <p style="font-size: 13.5px; color: var(--text-muted); margin-bottom: 10px;">
+            在 <code>app/build.gradle</code> 中定义了三个串联的任务（<code>pushDevice</code> → <code>chmodDevice</code> → <code>executeDevice</code>），连接手机后只需执行一条命令：
+          </p>
+          <pre># 自动完成编译 + adb push 三件套 + chmod 777 + su 注入运行
+./gradlew executeDevice</pre>
+          <p style="font-size: 13px; color: var(--text-muted); margin-top: 10px;">
+            执行后，<code>/data/local/tmp/</code> 目录下会同时存在三个文件：<br/>
+            <code>/data/local/tmp/SharkInject</code>（可执行文件）<br/>
+            <code>/data/local/tmp/libLoadModule.so</code>（默认读取同目录下的此 SO）<br/>
+            <code>/data/local/tmp/classes.dex</code>（默认读取同目录下的此 DEX）
+          </p>
         </div>
-        <div>
-          <h3 style="font-size: 15px; color: var(--accent-green); margin-bottom: 8px;">典型注入示例与 Gradle 一键部署</h3>
-          <pre># 方式一：通过 Gradle Task 一键编译、推送并注入设备
-./gradlew executeDevice
 
-# 方式二：在设备 Root Shell (/data/local/tmp) 下手动执行
+        <div class="info-box">
+          <h3>方式 B：在手机 Root Shell 下手动运行与参数定制</h3>
+          <p style="font-size: 13.5px; color: var(--text-muted); margin-bottom: 10px;">
+            只需在终端运行第一个产物 <code>SharkInject</code>，它会通过命令行参数自动串联起另外两个产物（<code>libLoadModule.so</code> 和 <code>classes.dex</code>）：
+          </p>
+          <pre># 1. 推送三件套并赋予可执行权限
+adb push app/libs/arm64-v8a/SharkInject /data/local/tmp/
+adb push app/libs/arm64-v8a/libLoadModule.so /data/local/tmp/
+adb push app/build/intermediates/dex/debug/mergeDexDebug/classes.dex /data/local/tmp/
+adb shell chmod 777 /data/local/tmp/SharkInject
+
+# 2. 进入手机 Root Shell 执行注入
+adb shell
+su
 cd /data/local/tmp
-chmod 777 SharkInject
-su -c "./SharkInject -f -n com.ss.android.ugc.aweme"
+./SharkInject -f -n com.ss.android.ugc.aweme</pre>
+        </div>
+      </div>
 
-# 方式三：对已运行的指定 PID 注入自定义 SO 与 DEX
-su -c "./SharkInject -p 14285 -so /data/local/tmp/libLoadModule.so -d /data/local/tmp/classes.dex"</pre>
+      <div style="margin-top: 20px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width: 14%;">命令行参数</th>
+              <th style="width: 26%;">示例</th>
+              <th>参数作用与内部行为</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>-f</code></td>
+              <td><code>./SharkInject -f -n com.xxx</code></td>
+              <td>注入前若目标 App 未启动，自动调用 <code>cmd package resolve-activity</code> 解析其入口 Activity 并通过 <code>am start</code> 拉起应用，随后轮询等待进程 PID 出现。</td>
+            </tr>
+            <tr>
+              <td><code>-n &lt;pkg&gt;</code></td>
+              <td><code>-n com.ss.android.ugc.aweme</code></td>
+              <td>指定目标 App 的包名，程序会遍历 <code>/proc/&lt;pid&gt;/cmdline</code> 精确匹配出目标进程的 <code>PID</code>。</td>
+            </tr>
+            <tr>
+              <td><code>-p &lt;pid&gt;</code></td>
+              <td><code>-p 15820</code></td>
+              <td>如果不传包名，也可以直接指定已经运行的目标进程 <code>PID</code> 进行附加注入。</td>
+            </tr>
+            <tr>
+              <td><code>-so &lt;path&gt;</code></td>
+              <td><code>-so /data/local/tmp/libLoadModule.so</code></td>
+              <td>可选。指定要注入的第二个产物（<code>.so</code>）路径；若不传，默认自动拼接当前工作目录下的 <code>./libLoadModule.so</code>。</td>
+            </tr>
+            <tr>
+              <td><code>-d &lt;path&gt;</code></td>
+              <td><code>-d /data/local/tmp/classes.dex</code></td>
+              <td>可选。指定要交由 <code>libLoadModule.so</code> 加载的第三个产物（<code>.dex</code>）路径；若不传，默认使用当前目录下的 <code>./classes.dex</code>。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- 第三部分：运行后进程间如何通信、交换数据并完成注入与远控 -->
+    <!-- ================================================================= -->
+    <section class="section">
+      <h2>第三部分：运行后多进程如何通信、交换数据并完成注入与远控</h2>
+      <p class="section-lead">
+        当你在终端敲下 <code>./SharkInject -f -n &lt;目标包名&gt;</code> 后，系统中涉及到 <strong>3 个进程实体（SharkInject 注入进程、目标 App 宿主进程、PC WebSocket 服务端进程）</strong> 以及 <strong>4 个阶段的跨进程/跨语言数据交换</strong>。下方总览图展示了完整的通信机制：
+      </p>
+
+      <!-- 进程间通信与注入全流程架构图 -->
+      <div class="diagram-box">
+        <svg viewBox="0 0 1100 560" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="mBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+            </marker>
+            <marker id="mPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed" />
+            </marker>
+            <marker id="mGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" />
+            </marker>
+            <marker id="mAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" />
+            </marker>
+          </defs>
+
+          <!-- Process 1: SharkInject -->
+          <rect x="18" y="20" width="275" height="520" rx="10" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.8" />
+          <text x="36" y="48" fill="#1d4ed8" font-size="14" font-weight="bold">进程 1：SharkInject 注入器进程</text>
+          <text x="36" y="66" fill="#64748b" font-size="11.5">运行产物 ① (SharkInject ELF, Root 权限)</text>
+
+          <rect x="34" y="90" width="242" height="92" rx="8" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5" />
+          <text x="46" y="114" fill="#0f172a" font-size="12.5" font-weight="bold">Step 1. 启动目标与基址对齐</text>
+          <text x="46" y="134" fill="#475569" font-size="11.5">• am start 启动目标并查出 PID</text>
+          <text x="46" y="152" fill="#475569" font-size="11.5">• 对比自身与目标 /proc/pid/maps</text>
+          <text x="46" y="170" fill="#475569" font-size="11.5">• 算出远程 mmap / dlopen / dlsym 地址</text>
+
+          <rect x="34" y="202" width="242" height="125" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.8" />
+          <text x="46" y="226" fill="#1d4ed8" font-size="12.5" font-weight="bold">Step 2. Ptrace 跨进程内存交换</text>
+          <text x="46" y="246" fill="#475569" font-size="11.5">• PTRACE_ATTACH 暂停目标主线程</text>
+          <text x="46" y="264" fill="#475569" font-size="11.5">• 修改 PC 寄存器远程执行 mmap(0x4000)</text>
+          <text x="46" y="282" fill="#475569" font-size="11.5">• 通过 POKETEXT 往目标内存写入 3 段数据:</text>
+          <text x="52" y="300" fill="#2563eb" font-size="10.5" font-family="monospace">1. "/.../libLoadModule.so\0"</text>
+          <text x="52" y="315" fill="#2563eb" font-size="10.5" font-family="monospace">2. "entry\0"  3. "/.../classes.dex\0"</text>
+
+          <rect x="34" y="348" width="242" height="168" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.8" />
+          <text x="46" y="372" fill="#1d4ed8" font-size="12.5" font-weight="bold">Step 3. 远程调用加载 SO 并脱离</text>
+          <text x="46" y="392" fill="#475569" font-size="11.5">• 设 LR = 远程 libc.so 基址 (防崩溃校验)</text>
+          <text x="46" y="410" fill="#475569" font-size="11.5">• 远程调用 dlopen 加载产物 ② (.so)</text>
+          <text x="46" y="428" fill="#475569" font-size="11.5">• 远程调用 dlsym 找到 "entry" 函数地址</text>
+          <text x="46" y="446" fill="#475569" font-size="11.5">• 远程调用 entry(classes.dex路径)</text>
+          <text x="46" y="464" fill="#059669" font-size="11.5" font-weight="bold">• 恢复目标原始寄存器 (SETREGSET)</text>
+          <text x="46" y="482" fill="#059669" font-size="11.5" font-weight="bold">• PTRACE_DETACH，进程 1 任务完成退出</text>
+
+          <line x1="155" y1="182" x2="155" y2="200" stroke="#2563eb" stroke-width="1.5" marker-end="url(#mBlue)" />
+          <line x1="155" y1="327" x2="155" y2="346" stroke="#2563eb" stroke-width="1.5" marker-end="url(#mBlue)" />
+
+          <!-- Process 2: Target App Process -->
+          <rect x="330" y="20" width="525" height="520" rx="10" fill="#f8fafc" stroke="#64748b" stroke-width="1.8" />
+          <text x="350" y="48" fill="#0f172a" font-size="14" font-weight="bold">进程 2：被注入的目标 App 进程 (如 com.ss.android.ugc.aweme)</text>
+          <text x="350" y="66" fill="#64748b" font-size="11.5">产物 ② (libLoadModule.so) 与 产物 ③ (classes.dex) 均在此进程内部运行</text>
+
+          <!-- Remote mmap buffer box -->
+          <rect x="350" y="88" width="485" height="55" rx="6" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5" />
+          <text x="365" y="110" fill="#1e40af" font-size="12" font-weight="bold">目标进程内的远程 mmap 共享参数区 (由进程 1 通过 ptrace 分配并写入)</text>
+          <text x="365" y="130" fill="#1e3a8a" font-size="11.5" font-family="monospace">Addr 0x7f...: [ "/data/local/tmp/libLoadModule.so\0" | "entry\0" | "/data/local/tmp/classes.dex\0" ]</text>
+
+          <!-- Artifact 2 inside Target Process -->
+          <rect x="350" y="162" width="485" height="158" rx="8" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1.8" />
+          <text x="368" y="186" fill="#6d28d9" font-size="13" font-weight="bold">产物 ② 运行态：libLoadModule.so (Native 桥接层)</text>
+
+          <rect x="366" y="198" width="218" height="106" rx="6" fill="#ffffff" stroke="#c4b5fd" />
+          <text x="378" y="218" fill="#5b21b6" font-size="12" font-weight="bold">Step 4. 异步接管与拿 JavaVM</text>
+          <text x="378" y="236" fill="#475569" font-size="11">• entry() 拷贝 dex 路径并 pthread_create</text>
+          <text x="378" y="253" fill="#475569" font-size="11">• 立即 return 0 让进程 1 可以安全 Detach</text>
+          <text x="378" y="270" fill="#475569" font-size="11">• 子线程 fake_dlopen 解析系统库符号表</text>
+          <text x="378" y="287" fill="#475569" font-size="11">• 拿到 mJavaVM 并 Attach 获取 JNIEnv*</text>
+
+          <rect x="602" y="198" width="216" height="106" rx="6" fill="#ffffff" stroke="#c4b5fd" />
+          <text x="614" y="218" fill="#5b21b6" font-size="12" font-weight="bold">Step 5. 动态加载产物 ③ (DEX)</text>
+          <text x="614" y="236" fill="#475569" font-size="11">• 反射 ApplicationLoaders 拿到宿主加载器</text>
+          <text x="614" y="253" fill="#475569" font-size="11">• 新建独立 PathClassLoader 加载产物 ③</text>
+          <text x="614" y="270" fill="#475569" font-size="11">• 通过 JNI 调用产物 ③ 的 Entry.onLoad()</text>
+          <text x="614" y="287" fill="#475569" font-size="11">• 传入宿主 ClassLoader 后 Detach 线程</text>
+
+          <line x1="584" y1="251" x2="600" y2="251" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#mPurple)" />
+
+          <!-- Artifact 3 inside Target Process -->
+          <rect x="350" y="342" width="485" height="178" rx="8" fill="#ecfdf5" stroke="#34d399" stroke-width="1.8" />
+          <text x="368" y="366" fill="#047857" font-size="13" font-weight="bold">产物 ③ 运行态：classes.dex (Java 业务与 UI 检视层)</text>
+
+          <rect x="366" y="378" width="218" height="126" rx="6" fill="#ffffff" stroke="#6ee7b7" />
+          <text x="378" y="398" fill="#065f46" font-size="12" font-weight="bold">Step 6. Hook 挂载与 Activity 提取</text>
+          <text x="378" y="416" fill="#475569" font-size="11">• SandHook Hook Activity.onCreate</text>
+          <text x="378" y="434" fill="#475569" font-size="11">• ContextUtils 反射 ActivityThread</text>
+          <text x="378" y="452" fill="#475569" font-size="11">  拿到当前正在运行的所有 Activity</text>
+          <text x="378" y="470" fill="#475569" font-size="11">• 启动 JWebSocketClient 连接 PC 服务端</text>
+          <text x="378" y="488" fill="#475569" font-size="11">• 绑定 MainLooper 主线程同步调度器</text>
+
+          <rect x="602" y="378" width="216" height="126" rx="6" fill="#ffffff" stroke="#6ee7b7" />
+          <text x="614" y="398" fill="#065f46" font-size="12" font-weight="bold">Step 7. 响应指令抓取 UI 与截图</text>
+          <text x="614" y="416" fill="#475569" font-size="11">• 收到 GET_LAYOUT：切回 UI 主线程</text>
+          <text x="614" y="434" fill="#475569" font-size="11">  递归读取 DecorView 生成 ViewInfo 树</text>
+          <text x="614" y="452" fill="#475569" font-size="11">• 收到 GET_LAYOUT_IMG：切回 UI 主线程</text>
+          <text x="614" y="470" fill="#475569" font-size="11">  创建 Canvas 绘制 DecorView 并裁去状态栏</text>
+          <text x="614" y="488" fill="#475569" font-size="11">• 将 JSON 树或 PNG 字节流发回服务端</text>
+
+          <line x1="584" y1="441" x2="600" y2="441" stroke="#059669" stroke-width="1.5" marker-end="url(#mGreen)" />
+
+          <!-- Cross-layer arrows -->
+          <path d="M 276 260 L 310 260 L 310 115 L 348 115" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#mBlue)" />
+          <path d="M 276 420 L 315 420 L 315 245 L 348 245" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#mBlue)" />
+          <line x1="710" y1="304" x2="710" y2="340" stroke="#7c3aed" stroke-width="2" marker-end="url(#mPurple)" />
+
+          <!-- Process 3: Remote PC Server -->
+          <rect x="885" y="20" width="195" height="520" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.8" />
+          <text x="902" y="48" fill="#b45309" font-size="14" font-weight="bold">进程 3：PC 远控服务端</text>
+          <text x="902" y="66" fill="#64748b" font-size="11.5">ws://192.168.124.7:9873</text>
+
+          <rect x="902" y="342" width="160" height="178" rx="8" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5" />
+          <text x="914" y="368" fill="#b45309" font-size="12.5" font-weight="bold">WebSocket 控制端</text>
+          <text x="914" y="394" fill="#475569" font-size="11.5">1. 发送 JSON 控制指令:</text>
+          <text x="914" y="414" fill="#d97706" font-size="11" font-family="monospace">• GET_LAYOUT</text>
+          <text x="914" y="432" fill="#d97706" font-size="11" font-family="monospace">• GET_LAYOUT_IMG</text>
+          <text x="914" y="460" fill="#475569" font-size="11.5">2. 接收目标进程数据:</text>
+          <text x="914" y="480" fill="#059669" font-size="11">• Activity 控件树 JSON</text>
+          <text x="914" y="498" fill="#059669" font-size="11">• 实时屏幕 PNG 字节流</text>
+
+          <line x1="820" y1="415" x2="900" y2="415" stroke="#059669" stroke-width="1.8" marker-end="url(#mGreen)" />
+          <line x1="900" y1="455" x2="820" y2="455" stroke="#d97706" stroke-width="1.8" marker-end="url(#mAmber)" />
+        </svg>
+      </div>
+
+      <!-- 4个通信阶段详细拆解 -->
+      <div class="phase-grid">
+        <div class="phase-card">
+          <span class="phase-tag tag-b">通信阶段 ①：Ptrace 跨进程劫持</span>
+          <h4>SharkInject → 目标 App 进程</h4>
+          <p>
+            <strong>通信介质：</strong>Linux 内核 <code>ptrace</code> 系统调用。<br/>
+            <code>SharkInject</code> 先对比自身与目标进程的 <code>/proc/pid/maps</code> 算出目标进程内 <code>mmap</code>、<code>dlopen</code>、<code>dlsym</code> 的真实内存地址；随后保存目标主线程寄存器，强行修改其 <code>PC</code> 指令指针在目标进程内分配一块 <code>0x4000</code> 字节的内存，把 <code>libLoadModule.so</code> 路径、<code>"entry"</code> 函数名和 <code>classes.dex</code> 路径写进去，再依次触发远程 <code>dlopen</code> 和 <code>entry("/.../classes.dex")</code>。
+          </p>
+        </div>
+
+        <div class="phase-card">
+          <span class="phase-tag tag-p">通信阶段 ②：Native 异步接力</span>
+          <h4>被劫持主线程 → 注入的后台线程</h4>
+          <p>
+            <strong>通信介质：</strong>进程内堆内存拷贝 + <code>pthread_create</code>。<br/>
+            为了不让目标 App 卡死，<code>libLoadModule.so</code> 的 <code>entry()</code> 函数被调用后，第一时间将远程内存里的 <code>classes.dex</code> 路径深拷贝到堆上，拉起一个脱离式（Detached）C++ 子线程去干活，自己则立即返回 <code>0</code>。此时外部的 <code>SharkInject</code> 就能立刻恢复目标主线程原有的寄存器并 <code>PTRACE_DETACH</code> 退出。
+          </p>
+        </div>
+
+        <div class="phase-card">
+          <span class="phase-tag tag-p">通信阶段 ③：JNI 与双 ClassLoader 桥接</span>
+          <h4>libLoadModule.so → classes.dex</h4>
+          <p>
+            <strong>通信介质：</strong><code>fake_dlopen</code> 符号解析 + JNI 反射调用。<br/>
+            后台线程通过解析内存中 <code>libandroid_runtime.so</code> 的 ELF 符号表拿到 <code>mJavaVM</code> 并 Attach 成为 Java 线程；接着反射拿到宿主的 <code>appPathClassLoader</code>，再单独 new 一个加载了 <code>classes.dex</code> 的独立 <code>PathClassLoader</code>（既不污染宿主 <code>dexElements</code>，又隔离了第三方库冲突），最后通过 JNI 调用 <code>Entry.onLoad(appPathClassLoader, pkgName, false)</code>。
+          </p>
+        </div>
+
+        <div class="phase-card">
+          <span class="phase-tag tag-g">通信阶段 ④：UI 主线程调度与 WebSocket</span>
+          <h4>classes.dex ↔ 宿主 UI 线程 ↔ PC 端</h4>
+          <p>
+            <strong>通信介质：</strong><code>MainLooper Handler</code> + <code>WebSocket</code>。<br/>
+            Java 载荷启动后与 PC 端建立 WebSocket 长连接。当后台 WebSocket 线程收到 PC 发来的 <code>GET_LAYOUT</code> 或 <code>GET_LAYOUT_IMG</code> 指令时，通过 <code>CountDownLatch</code> 同步切回目标 App 的 <strong>UI 主线程</strong>，安全地遍历所有活跃 Activity 的 <code>DecorView</code> 控件树或调用 <code>Canvas</code> 渲染无状态栏截图，最后通过 WebSocket 发回 PC。
+          </p>
         </div>
       </div>
     </section>
   </div>
-
-  <script>
-    function setTheme(themeName, btn) {
-      document.documentElement.setAttribute('data-theme', themeName);
-      const group = btn.parentElement;
-      group.querySelectorAll('.btn-pill').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-    }
-
-    function switchTab(tabId, btn) {
-      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.getElementById(tabId).classList.add('active');
-      btn.classList.add('active');
-    }
-  </script>
 </body>
 </html>
