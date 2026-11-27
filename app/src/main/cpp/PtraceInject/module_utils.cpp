@@ -14,8 +14,12 @@
 #define MAX_PATH_LEN 512
 
 /**
- * 在指定进程中搜索对应模块的基址
- * 支持完整路径匹配或库文件名匹配（兼容 Android 10+ APEX 路径变化）
+ * 在指定进程的内存映射表 (/proc/<pid>/maps) 中搜索目标模块（动态库/可执行文件）的加载基址
+ * 支持完整路径匹配（如 "/system/lib64/libc.so"）或库文件名后缀匹配（兼容 Android 10+ APEX 路径变化）
+ *
+ * @param pid         目标进程 ID；若传入小于 0 的值（如 -1），则查询当前自身进程 (/proc/self/maps)
+ * @param module_name 要查找的模块路径或模块名（如 "/system/lib64/libc.so" 或 "libc.so"）
+ * @return            成功返回该模块在目标进程中的起始虚拟内存地址 (void*)；未找到或失败返回 NULL
  */
 void *get_module_base_addr(pid_t pid, const char *module_name) {
     if (module_name == NULL || module_name[0] == '\0') {
@@ -70,7 +74,14 @@ void *get_module_base_addr(pid_t pid, const char *module_name) {
 }
 
 /**
- * 计算远程进程与当前进程共享模块中某个函数的远程地址
+ * 计算共享系统库（如 libc.so / libdl.so）中的某个函数在远程目标进程中的虚拟内存地址
+ * 原理：同一系统库内部的函数相对基址偏移 (Offset = LocalFunc - LocalBase) 是固定不变的，
+ *      因此：RemoteFuncAddr = LocalFuncAddr - LocalModuleBase + RemoteModuleBase
+ *
+ * @param pid             远程目标进程的 PID
+ * @param module_name     函数所在的系统库路径或名称（如 "/system/lib64/libc.so"）
+ * @param local_func_addr 该函数在当前注入器进程中的本地函数指针（如 (void *)mmap 或 (void *)dlopen）
+ * @return                成功返回该函数在远程目标进程中的真实地址 (void*)；失败返回 NULL
  */
 void *get_remote_func_addr(pid_t pid, const char *module_name, void *local_func_addr) {
     if (local_func_addr == NULL) {
@@ -95,7 +106,10 @@ void *get_remote_func_addr(pid_t pid, const char *module_name, void *local_func_
 }
 
 /**
- * 通过进程名称精确查找进程 PID
+ * 遍历 /proc/<pid>/cmdline，通过进程名称（即 Android 应用包名）精确查找对应的进程 PID
+ *
+ * @param process_name 目标进程名称 / 应用包名（如 "com.ss.android.ugc.aweme"）
+ * @return             成功找到则返回对应的进程 PID (> 0)；未找到或出错返回 -1
  */
 pid_t find_pid_by_name(const char *process_name) {
     if (process_name == NULL || process_name[0] == '\0') {
@@ -131,7 +145,6 @@ pid_t find_pid_by_name(const char *process_name) {
         if (n > 0) {
             cmdline[n] = '\0';
             // /proc/<pid>/cmdline 以 '\0' 分隔参数，第一个字符串即进程主名称
-            // 去除可能存在的换行或空白符
             char proc_name[MAX_PATH_LEN] = {0};
             sscanf(cmdline, "%511s", proc_name);
             if (strcmp(process_name, proc_name) == 0) {
@@ -146,6 +159,13 @@ pid_t find_pid_by_name(const char *process_name) {
     return target_pid;
 }
 
+/**
+ * 通过进程名查找 PID 并写入到输出参数指针中（find_pid_by_name 的布尔封装版本）
+ *
+ * @param pid       [输出参数] 若找到目标进程，将对应的 PID 写入该指针指向的变量
+ * @param task_name 目标进程名称 / 应用包名（如 "com.ss.android.ugc.aweme"）
+ * @return          找到目标进程返回 true；未找到或参数无效返回 false
+ */
 bool get_pid_by_name(pid_t *pid, const char *task_name) {
     if (pid == NULL) {
         return false;
@@ -159,7 +179,13 @@ bool get_pid_by_name(pid_t *pid, const char *task_name) {
 }
 
 /**
- * 修改文件的 SELinux 安全上下文（如 u:object_r:system_file:s0），避免目标进程 dlopen 被 SELinux 拦截
+ * 修改指定文件的 SELinux 安全上下文扩展属性 (security.selinux)
+ * 作用：将位于 /data/local/tmp 下的待注入 SO 标签改为 "u:object_r:system_file:s0"，
+ *      防止目标 App 进程调用 dlopen 加载该 SO 时被 SELinux 策略拦截
+ *
+ * @param path    要修改属性的文件绝对路径（如 "/data/local/tmp/libLoadModule.so"）
+ * @param context 目标 SELinux 上下文字符串（如 "u:object_r:system_file:s0"）
+ * @return        成功返回 0；失败返回 -1（errno 指示具体错误）
  */
 int set_selinux_context(const char *path, const char *context) {
     if (path == NULL || context == NULL) {
@@ -172,7 +198,10 @@ int set_selinux_context(const char *path, const char *context) {
 }
 
 /**
- * 判断包名是否仅包含合法字符（防止命令注入）
+ * 校验 Android 应用包名是否仅包含合法字符（字母、数字、点号、下划线），防止拼接 Shell 命令时发生命令注入
+ *
+ * @param pkg_name 待校验的应用包名字符串
+ * @return         包名格式合法返回 true；为空或包含非法字符返回 false
  */
 static bool is_valid_package_name(const char *pkg_name) {
     if (pkg_name == NULL || pkg_name[0] == '\0') {
@@ -187,7 +216,13 @@ static bool is_valid_package_name(const char *pkg_name) {
 }
 
 /**
- * 获取应用的启动 MAIN Activity
+ * 查询指定包名应用的启动主入口 Activity (android.intent.action.MAIN)
+ * 优先使用 `cmd package resolve-activity --brief` 查询，若旧系统不支持则回退到 `dumpsys package` 解析
+ *
+ * @param pkg_name            目标应用包名（如 "com.ss.android.ugc.aweme"）
+ * @param start_activity_name [输出缓冲区] 用于存放解析出的组件名（格式如 "com.xxx/.MainActivity"）
+ * @param max_len             start_activity_name 缓冲区的最大字节长度
+ * @return                    成功解析出入口 Activity 返回 true；失败返回 false
  */
 bool get_app_start_activity(const char *pkg_name, char *start_activity_name, size_t max_len) {
     if (!is_valid_package_name(pkg_name) || start_activity_name == NULL || max_len == 0) {
@@ -202,7 +237,6 @@ bool get_app_start_activity(const char *pkg_name, char *start_activity_name, siz
     if (fp != NULL) {
         char line[256] = {0};
         while (fgets(line, sizeof(line), fp) != NULL) {
-            // 去除末尾换行
             line[strcspn(line, "\r\n")] = '\0';
             if (strchr(line, '/') != NULL && strstr(line, pkg_name) != NULL) {
                 snprintf(start_activity_name, max_len, "%s", line);
@@ -246,7 +280,11 @@ bool get_app_start_activity(const char *pkg_name, char *start_activity_name, siz
 }
 
 /**
- * 启动目标 App
+ * 根据应用包名自动拉起启动目标 App
+ * 优先解析 MAIN Activity 并通过 `am start -n <component>` 启动；若解析失败则回退使用 `monkey` 启动
+ *
+ * @param pkg_name 目标应用包名（如 "com.ss.android.ugc.aweme"）
+ * @return         启动命令执行成功返回 true；失败返回 false
  */
 bool start_app(const char *pkg_name) {
     if (!is_valid_package_name(pkg_name)) {
