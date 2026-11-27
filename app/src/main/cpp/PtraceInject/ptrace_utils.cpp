@@ -42,7 +42,7 @@ static void *resolve_dl_symbol(pid_t pid, void *local_sym, const char *sym_name)
             remote_addr = get_remote_func_addr(pid, kLinkerPath, local_sym);
         }
     }
-    printf("[+] %s RemoteFuncAddr: 0x%lx\n", sym_name, (uintptr_t)remote_addr);
+    printf("[+] %s RemoteFuncAddr: %p\n", sym_name, remote_addr);
     return remote_addr;
 }
 
@@ -167,7 +167,7 @@ int ptrace_readdata(pid_t pid, uint8_t *pSrcBuf, uint8_t *pDestBuf, size_t size)
         errno = 0;
         long lTmpBuf = ptrace(PTRACE_PEEKTEXT, pid, pCurSrcBuf, 0);
         if (errno != 0) {
-            printf("[-] Read Remote Memory error at 0x%lx: %s\n", (uintptr_t)pCurSrcBuf, strerror(errno));
+            printf("[-] Read Remote Memory error at %p: %s\n", pCurSrcBuf, strerror(errno));
             return -1;
         }
         memcpy(pCurDestBuf, &lTmpBuf, sizeof(long));
@@ -179,7 +179,7 @@ int ptrace_readdata(pid_t pid, uint8_t *pSrcBuf, uint8_t *pDestBuf, size_t size)
         errno = 0;
         long lTmpBuf = ptrace(PTRACE_PEEKTEXT, pid, pCurSrcBuf, 0);
         if (errno != 0) {
-            printf("[-] Read Remote Memory error at 0x%lx: %s\n", (uintptr_t)pCurSrcBuf, strerror(errno));
+            printf("[-] Read Remote Memory error at %p: %s\n", pCurSrcBuf, strerror(errno));
             return -1;
         }
         memcpy(pCurDestBuf, &lTmpBuf, nRemainCount);
@@ -198,8 +198,8 @@ int ptrace_writedata(pid_t pid, uint8_t *pWriteAddr, const uint8_t *pWriteData, 
         long lTmpBuf = 0;
         memcpy(&lTmpBuf, pCurSrcBuf, sizeof(long));
         if (ptrace(PTRACE_POKETEXT, pid, (void *)pCurDestBuf, (void *)lTmpBuf) < 0) {
-            printf("[-] Write Remote Memory error, MemoryAddr:0x%lx, err:%s\n",
-                   (uintptr_t)pCurDestBuf, strerror(errno));
+            printf("[-] Write Remote Memory error, MemoryAddr:%p, err:%s\n",
+                   pCurDestBuf, strerror(errno));
             return -1;
         }
         pCurSrcBuf += sizeof(long);
@@ -210,14 +210,14 @@ int ptrace_writedata(pid_t pid, uint8_t *pWriteAddr, const uint8_t *pWriteData, 
         errno = 0;
         long lTmpBuf = ptrace(PTRACE_PEEKTEXT, pid, pCurDestBuf, NULL);
         if (errno != 0) {
-            printf("[-] Peek before write error, MemoryAddr:0x%lx, err:%s\n",
-                   (uintptr_t)pCurDestBuf, strerror(errno));
+            printf("[-] Peek before write error, MemoryAddr:%p, err:%s\n",
+                   pCurDestBuf, strerror(errno));
             return -1;
         }
         memcpy(&lTmpBuf, pCurSrcBuf, nRemainCount);
         if (ptrace(PTRACE_POKETEXT, pid, (void *)pCurDestBuf, (void *)lTmpBuf) < 0) {
-            printf("[-] Write Remote Memory Tail error, MemoryAddr:0x%lx, err:%s\n",
-                   (uintptr_t)pCurDestBuf, strerror(errno));
+            printf("[-] Write Remote Memory Tail error, MemoryAddr:%p, err:%s\n",
+                   pCurDestBuf, strerror(errno));
             return -1;
         }
     }

@@ -53,7 +53,7 @@ int inject_remote_process(pid_t pid, const char *lib_path, const char *function_
             printf("[-] Failed to resolve remote mmap address\n");
             break;
         }
-        printf("[+] mmap RemoteFuncAddr: 0x%lx\n", (uintptr_t)mmap_addr);
+        printf("[+] mmap RemoteFuncAddr: %p\n", mmap_addr);
 
         // 1. 远程调用 mmap 分配可读可写内存（无需 PROT_EXEC，避免触发 W^X / SELinux execmem 限制）
         parameters[0] = 0;
@@ -73,7 +73,7 @@ int inject_remote_process(pid_t pid, const char *lib_path, const char *function_
             printf("[-] Remote mmap returned invalid address: %p\n", remote_map_addr);
             break;
         }
-        printf("[+] Remote Process Map Memory Addr: 0x%lx\n", (uintptr_t)remote_map_addr);
+        printf("[+] Remote Process Map Memory Addr: %p\n", remote_map_addr);
 
         // 2. 获取远程 dlopen / dlsym / dlerror 地址
         void *dlopen_addr = get_dlopen_address(pid);
@@ -104,7 +104,7 @@ int inject_remote_process(pid_t pid, const char *lib_path, const char *function_
         }
 
         void *remote_module_handle = (void *)ptrace_getret(&CurrentRegs);
-        printf("[+] ptrace_call dlopen returned handle: 0x%lx\n", (uintptr_t)remote_module_handle);
+        printf("[+] ptrace_call dlopen returned handle: %p\n", remote_module_handle);
 
         if (remote_module_handle == NULL) {
             printf("[-] dlopen failed in target process\n");
@@ -135,7 +135,7 @@ int inject_remote_process(pid_t pid, const char *lib_path, const char *function_
         }
 
         void *remote_entry_addr = (void *)ptrace_getret(&CurrentRegs);
-        printf("[+] ptrace_call dlsym success, Remote entry addr: 0x%lx\n", (uintptr_t)remote_entry_addr);
+        printf("[+] ptrace_call dlsym success, Remote entry addr: %p\n", remote_entry_addr);
         if (remote_entry_addr == NULL) {
             printf("[-] Failed to find symbol '%s' in injected library\n", function_name);
             break;
