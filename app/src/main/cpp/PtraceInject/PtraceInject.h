@@ -1,18 +1,12 @@
-//
-// Created by Rose on 2020/2/18.
-//
+#pragma once
 
 #ifndef INJECT_PTRACEINJECT_H
 #define INJECT_PTRACEINJECT_H
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <sys/ptrace.h>
-#include <asm/ptrace.h>
+#include <sys/types.h>
 
-int inject_remote_process(pid_t pid, char *LibPath, char *FunctionName,
-                          char * parameter, long NumParameter);
-int test(int argc, char *argv[]);
+int inject_remote_process(pid_t pid, const char *lib_path, const char *function_name,
+                          const char *parameter);
+int run_injector_cli(int argc, char *argv[]);
 
-#endif //INJECT_PTRACEINJECT_H
+#endif // INJECT_PTRACEINJECT_H

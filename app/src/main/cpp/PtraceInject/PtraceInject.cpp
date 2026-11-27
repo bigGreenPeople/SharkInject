@@ -1,162 +1,165 @@
-#include <asm/ptrace.h>
-#include <sys/ptrace.h>
+#include "PtraceInject.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include <sys/wait.h>
 #include <errno.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <dlfcn.h>
-#include <dirent.h>
-#include <elf.h>
-#include <sys/uio.h>
 #include <unistd.h>
-#include <fcntl.h>
-#include "PtraceInject.h"
 #include "PrintLog.h"
 #include "ptrace_utils.h"
 #include "module_utils.h"
 
-/*************************************************
- *  通过远程直接调用dlopen\dlsym的方法ptrace注入so模块到远程进程中
- *  Input:          pid表示远程进程的ID，LibPath为被远程注入的so模块路径，FunctionName为远程注入的模块后调用的函数
- *                  FuncParameter指向被远程调用函数的参数（若传递字符串，需要先将字符串写入到远程进程空间中），
- *                  NumParameter为参数的个数
- *  Return:         返回0表示注入成功，返回-1表示失败
- * ***********************************************/
-int inject_remote_process(pid_t pid, char *LibPath, char *FunctionName,
-                          char *parameter, long NumParameter) {
-    int iRet = -1;
-    long parameters[6];
-    //attach到目标进程
-    if (ptrace_attach(pid) != 0) {
-        return iRet;
+#define REMOTE_MAP_SIZE 0x4000
+
+/**
+ * 通过远程调用 mmap / dlopen / dlsym 将指定 SO 模块注入到远程进程并执行入口函数
+ */
+int inject_remote_process(pid_t pid, const char *lib_path, const char *function_name,
+                          const char *parameter) {
+    if (pid <= 0 || lib_path == NULL || function_name == NULL || parameter == NULL) {
+        printf("[-] Invalid arguments for inject_remote_process\n");
+        return -1;
     }
 
-    do {
-        //CurrentRegs 当前寄存器
-        //OriginalRegs 保存注入前寄存器
-        struct pt_regs CurrentRegs, OriginalRegs;
+    size_t lib_len = strlen(lib_path) + 1;
+    size_t func_len = strlen(function_name) + 1;
+    size_t param_len = strlen(parameter) + 1;
+    if (lib_len + func_len + param_len + 16 > REMOTE_MAP_SIZE) {
+        printf("[-] Payload strings exceed remote mapped buffer size (%d bytes)\n", REMOTE_MAP_SIZE);
+        return -1;
+    }
 
+    // 尝试将待注入的 SO 设置为 system_file 上下文，降低 SELinux 拦截概率
+    set_selinux_context(lib_path, "u:object_r:system_file:s0");
+
+    if (ptrace_attach(pid) != 0) {
+        return -1;
+    }
+
+    int iRet = -1;
+    long parameters[6] = {0};
+
+    do {
+        struct pt_regs CurrentRegs, OriginalRegs;
         if (ptrace_getregs(pid, &CurrentRegs) != 0) {
             break;
         }
-
         memcpy(&OriginalRegs, &CurrentRegs, sizeof(CurrentRegs));
 
         void *mmap_addr = get_mmap_address(pid);
-        printf("mmap RemoteFuncAddr:0x%lx\n", (uintptr_t) mmap_addr);
+        if (mmap_addr == NULL) {
+            printf("[-] Failed to resolve remote mmap address\n");
+            break;
+        }
+        printf("[+] mmap RemoteFuncAddr: 0x%lx\n", (uintptr_t)mmap_addr);
 
-        // mmap映射
-        parameters[0] = 0;  // 设置为NULL表示让系统自动选择分配内存的地址
-        parameters[1] = 0x3000; // 映射内存的大小
-        parameters[2] = PROT_READ | PROT_WRITE | PROT_EXEC;  // 表示映射内存区域可读可写可执行
-        parameters[3] = MAP_ANONYMOUS | MAP_PRIVATE; // 建立匿名映射
-        parameters[4] = 0; //  若需要映射文件到内存中，则为文件的fd
-        parameters[5] = 0; //文件映射偏移量
+        // 1. 远程调用 mmap 分配可读可写内存（无需 PROT_EXEC，避免触发 W^X / SELinux execmem 限制）
+        parameters[0] = 0;
+        parameters[1] = REMOTE_MAP_SIZE;
+        parameters[2] = PROT_READ | PROT_WRITE;
+        parameters[3] = MAP_ANONYMOUS | MAP_PRIVATE;
+        parameters[4] = -1;
+        parameters[5] = 0;
 
-        if (ptrace_call(pid, (uintptr_t) mmap_addr, parameters, 6, &CurrentRegs) == -1) {
-            printf("Call Remote mmap Func Failed, err:%s\n", strerror(errno));
+        if (ptrace_call(pid, (uintptr_t)mmap_addr, parameters, 6, &CurrentRegs) == -1) {
+            printf("[-] Call Remote mmap Func Failed, err:%s\n", strerror(errno));
             break;
         }
 
-        printf("ptrace_call mmap success, return value=%lX, pc=%lX\n", ptrace_getret(&CurrentRegs),
-             ptrace_getpc(&CurrentRegs));
+        void *remote_map_addr = (void *)ptrace_getret(&CurrentRegs);
+        if (remote_map_addr == NULL || remote_map_addr == MAP_FAILED) {
+            printf("[-] Remote mmap returned invalid address: %p\n", remote_map_addr);
+            break;
+        }
+        printf("[+] Remote Process Map Memory Addr: 0x%lx\n", (uintptr_t)remote_map_addr);
 
-        // 获取mmap函数执行后的返回值，也就是内存映射的起始地址
-        void *RemoteMapMemoryAddr = (void *) ptrace_getret(&CurrentRegs);
-        printf("Remote Process Map Memory Addr:0x%lx\n", (uintptr_t) RemoteMapMemoryAddr);
-
-
-        // 分别获取dlopen、dlsym、dlclose等函数的地址
-        void *dlopen_addr, *dlsym_addr, *dlclose_addr, *dlerror_addr;
-        dlopen_addr = get_dlopen_address(pid);
-        dlsym_addr = get_dlsym_address(pid);
-        dlclose_addr = get_dlclose_address(pid);
-        dlerror_addr = get_dlerror_address(pid);
-        // 将要加载的so库路径写入到远程进程内存空间中
-        if (ptrace_writedata(pid, (uint8_t *) RemoteMapMemoryAddr, (uint8_t *) LibPath,
-                             strlen(LibPath) + 1) == -1) {
-            printf("Write LibPath:%s to RemoteProcess error\n", LibPath);
+        // 2. 获取远程 dlopen / dlsym / dlerror 地址
+        void *dlopen_addr = get_dlopen_address(pid);
+        void *dlsym_addr = get_dlsym_address(pid);
+        void *dlerror_addr = get_dlerror_address(pid);
+        if (dlopen_addr == NULL || dlsym_addr == NULL) {
+            printf("[-] Failed to resolve remote dlopen/dlsym addresses\n");
             break;
         }
 
-        // 设置dlopen的参数,返回值为模块加载的地址
-        // void *dlopen(const char *filename, int flag);
-        parameters[0] = (uintptr_t) RemoteMapMemoryAddr;
+        // 计算远程缓冲区内的三段字符串偏移：[lib_path][\0][function_name][\0][parameter][\0]
+        uint8_t *remote_lib_path = (uint8_t *)remote_map_addr;
+        uint8_t *remote_func_name = remote_lib_path + lib_len;
+        uint8_t *remote_param_str = remote_func_name + func_len;
+
+        // 3. 写入 SO 路径并调用 dlopen
+        if (ptrace_writedata(pid, remote_lib_path, (const uint8_t *)lib_path, lib_len) == -1) {
+            printf("[-] Write lib_path:%s to RemoteProcess error\n", lib_path);
+            break;
+        }
+
+        parameters[0] = (uintptr_t)remote_lib_path;
         parameters[1] = RTLD_NOW | RTLD_GLOBAL;
 
-        if (ptrace_call(pid, (uintptr_t) dlopen_addr, parameters, 2, &CurrentRegs) == -1) {
-            printf("Call Remote dlopen Func Failed\n");
+        if (ptrace_call(pid, (uintptr_t)dlopen_addr, parameters, 2, &CurrentRegs) == -1) {
+            printf("[-] Call Remote dlopen Func Failed\n");
             break;
         }
 
-        // RemoteModuleAddr为远程进程加载注入模块的地址
-        void *RemoteModuleAddr = (void *) ptrace_getret(&CurrentRegs);
-        printf("ptrace_call dlopen success, Remote Process load module Addr:0x%lx\n",
-             (long) RemoteModuleAddr);
+        void *remote_module_handle = (void *)ptrace_getret(&CurrentRegs);
+        printf("[+] ptrace_call dlopen returned handle: 0x%lx\n", (uintptr_t)remote_module_handle);
 
-        if ((long) RemoteModuleAddr == 0x0)   // dlopen 错误
-        {
-            printf("dlopen error\n");
-            if (ptrace_call(pid, (uintptr_t) dlerror_addr, parameters, 0, &CurrentRegs) == -1) {
-                printf("Call Remote dlerror Func Failed\n");
-                break;
+        if (remote_module_handle == NULL) {
+            printf("[-] dlopen failed in target process\n");
+            if (dlerror_addr != NULL &&
+                ptrace_call(pid, (uintptr_t)dlerror_addr, parameters, 0, &CurrentRegs) != -1) {
+                char *remote_err = (char *)ptrace_getret(&CurrentRegs);
+                if (remote_err != NULL) {
+                    char local_err[1024] = {0};
+                    ptrace_readdata(pid, (uint8_t *)remote_err, (uint8_t *)local_err, sizeof(local_err) - 1);
+                    printf("[-] dlopen error detail: %s\n", local_err);
+                }
             }
-            char *Error = (char *) ptrace_getret(&CurrentRegs);
-            char LocalErrorInfo[1024] = {0};
-            ptrace_readdata(pid, (uint8_t *) Error, (uint8_t *) LocalErrorInfo, 1024);
-            printf("dlopen error:%s\n", LocalErrorInfo);
             break;
         }
 
-        // 将so库中需要调用的函数名称写入到远程进程内存空间中
-        if (ptrace_writedata(pid, (uint8_t *) RemoteMapMemoryAddr + strlen(LibPath) + 2,
-                             (uint8_t *) FunctionName, strlen(FunctionName) + 1) == -1) {
-            printf("Write FunctionName:%s to RemoteProcess error\n", FunctionName);
+        // 4. 写入入口函数名并调用 dlsym
+        if (ptrace_writedata(pid, remote_func_name, (const uint8_t *)function_name, func_len) == -1) {
+            printf("[-] Write function_name:%s to RemoteProcess error\n", function_name);
             break;
         }
 
-        // 设置dlsym的参数，返回值为远程进程内函数的地址
-        // void *dlsym(void *handle, const char *symbol);
-        parameters[0] = (uintptr_t) RemoteModuleAddr;
-        parameters[1] = (uintptr_t) ((uint8_t *) RemoteMapMemoryAddr + strlen(LibPath) + 2);
+        parameters[0] = (uintptr_t)remote_module_handle;
+        parameters[1] = (uintptr_t)remote_func_name;
 
-        if (ptrace_call(pid, (uintptr_t) dlsym_addr, parameters, 2, &CurrentRegs) == -1) {
-            printf("Call Remote dlsym Func Failed\n");
+        if (ptrace_call(pid, (uintptr_t)dlsym_addr, parameters, 2, &CurrentRegs) == -1) {
+            printf("[-] Call Remote dlsym Func Failed\n");
             break;
         }
 
-        // RemoteModuleFuncAddr为远程进程空间内获取的函数地址
-        void *RemoteModuleFuncAddr = (void *) ptrace_getret(&CurrentRegs);
-        printf("ptrace_call dlsym success, Remote Process ModuleFunc Addr:0x%lx\n",
-             (uintptr_t) RemoteModuleFuncAddr);
-
-        //为调用的函数参数，拷贝字符串 (这里分配到0x200后面 一般上面的字符串不会超过)
-        if (ptrace_writedata(pid, (uint8_t *) RemoteMapMemoryAddr + strlen(LibPath) + 2 +
-                                  strlen(parameter) + 2,
-                             (uint8_t *) parameter, strlen(parameter) + 1) == -1) {
-            printf("Write param error\n");
-            break;
-        }
-        parameters[0] = (uintptr_t) ((uint8_t *) RemoteMapMemoryAddr + strlen(LibPath) + 2 +
-                                     strlen(parameter) + 2);
-
-        //这里其实应该计算参数的大小 然后在分配内存空间
-        //暂时传一个参数吧
-        if (ptrace_call(pid, (uintptr_t) RemoteModuleFuncAddr, parameters, NumParameter,
-                        &CurrentRegs) == -1) {
-            printf("Call Remote injected Func Failed\n");
+        void *remote_entry_addr = (void *)ptrace_getret(&CurrentRegs);
+        printf("[+] ptrace_call dlsym success, Remote entry addr: 0x%lx\n", (uintptr_t)remote_entry_addr);
+        if (remote_entry_addr == NULL) {
+            printf("[-] Failed to find symbol '%s' in injected library\n", function_name);
             break;
         }
 
+        // 5. 写入入口函数参数（Dex 路径）并调用 entry(dex_path)
+        // 注意：不能在此处立即 munmap，因为 entry() 内部使用 pthread_create 异步读取该参数（或由 entry 同步拷贝）
+        if (ptrace_writedata(pid, remote_param_str, (const uint8_t *)parameter, param_len) == -1) {
+            printf("[-] Write parameter to RemoteProcess error\n");
+            break;
+        }
+
+        parameters[0] = (uintptr_t)remote_param_str;
+        if (ptrace_call(pid, (uintptr_t)remote_entry_addr, parameters, 1, &CurrentRegs) == -1) {
+            printf("[-] Call Remote injected entry Func Failed\n");
+            break;
+        }
+
+        // 6. 恢复目标进程原始寄存器状态
         if (ptrace_setregs(pid, &OriginalRegs) == -1) {
-            printf("Recover reges failed\n");
+            printf("[-] Recover regs failed\n");
             break;
         }
-        printf("Recover Regs Success\n");
-        ptrace_getregs(pid, &CurrentRegs);
-        if (memcmp(&OriginalRegs, &CurrentRegs, sizeof(CurrentRegs)) != 0) {
-            printf("Set Regs Error\n");
-        }
+        printf("[+] Recover Regs Success\n");
         iRet = 0;
     } while (false);
 
@@ -164,117 +167,116 @@ int inject_remote_process(pid_t pid, char *LibPath, char *FunctionName,
     return iRet;
 }
 
-struct process_inject {
+struct InjectorConfig {
     pid_t pid;
-    char lib_name[1024];
-    char dex_name[1024];
-    char *entry_fun;
-} process_inject = {0, "", "", "entry"};
+    char lib_path[4096];
+    char dex_path[4096];
+    const char *entry_func;
+};
 
-
-void init_lib() {
-    //获取当前目录
-    char current_absolute_path[4096] = {0};
-    if (realpath("./", current_absolute_path) == NULL) {
-        perror("realpath");
-        exit(-1);
-    }
-    strcat(process_inject.lib_name, current_absolute_path);
-    strcat(process_inject.lib_name, "/libLoadModule.so");
-
-    strcat(process_inject.dex_name, current_absolute_path);
-    strcat(process_inject.dex_name, "/classes.dex");
-
-    //修改为默认从加载so的路径读取
-//    cp_lib(pkgName,"libsandhook.so");
+static void print_usage(const char *prog_name) {
+    printf("Usage: %s [-f] [-n <package_name> | -p <pid>] [-so <so_path>] [-d <dex_path>]\n", prog_name);
+    printf("  -f              Start target app before injection (requires -n)\n");
+    printf("  -n <pkg_name>   Target application package name\n");
+    printf("  -p <pid>        Target process PID\n");
+    printf("  -so <so_path>   Path to injected shared library (default: ./libLoadModule.so)\n");
+    printf("  -d <dex_path>   Path to injected dex file (default: ./classes.dex)\n");
 }
 
-void handle_parameter(int argc, char *argv[]) {
-    pid_t pid = 0;
-    int index = 0;
-    char *pkg_name = NULL;
-    char *file_name = NULL;
-    char *dex_name = NULL;
+static bool init_default_paths(struct InjectorConfig *cfg) {
+    char cwd[4096] = {0};
+    if (realpath("./", cwd) == NULL) {
+        perror("[-] realpath failed");
+        return false;
+    }
+    snprintf(cfg->lib_path, sizeof(cfg->lib_path), "%s/libLoadModule.so", cwd);
+    snprintf(cfg->dex_path, sizeof(cfg->dex_path), "%s/classes.dex", cwd);
+    cfg->entry_func = "entry";
+    cfg->pid = 0;
+    return true;
+}
+
+int run_injector_cli(int argc, char *argv[]) {
+    struct InjectorConfig cfg;
+    if (!init_default_paths(&cfg)) {
+        return -1;
+    }
+
+    const char *pkg_name = NULL;
+    const char *custom_so = NULL;
+    const char *custom_dex = NULL;
     bool start_app_flag = false;
 
-    while (index < argc) {
-        if (strcmp("-p", argv[index]) == 0) {
-            if (index + 1 >= argc) {
-                printf("Missing parameter -p\n");
-                exit(-1);
+    // 第一遍独立解析所有参数，消除选项顺序依赖（如 `-n xxx -f` 与 `-f -n xxx` 均有效）
+    for (int i = 1; i < argc; i++) {
+        if (strcmp("-p", argv[i]) == 0) {
+            if (i + 1 >= argc) {
+                printf("[-] Missing parameter for -p\n");
+                print_usage(argv[0]);
+                return -1;
             }
-            index++;
-            pid = atoi(argv[index]);
+            cfg.pid = (pid_t)atoi(argv[++i]);
+        } else if (strcmp("-n", argv[i]) == 0) {
+            if (i + 1 >= argc) {
+                printf("[-] Missing parameter for -n\n");
+                print_usage(argv[0]);
+                return -1;
+            }
+            pkg_name = argv[++i];
+        } else if (strcmp("-so", argv[i]) == 0) {
+            if (i + 1 >= argc) {
+                printf("[-] Missing parameter for -so\n");
+                print_usage(argv[0]);
+                return -1;
+            }
+            custom_so = argv[++i];
+        } else if (strcmp("-d", argv[i]) == 0) {
+            if (i + 1 >= argc) {
+                printf("[-] Missing parameter for -d\n");
+                print_usage(argv[0]);
+                return -1;
+            }
+            custom_dex = argv[++i];
+        } else if (strcmp("-f", argv[i]) == 0) {
+            start_app_flag = true;
+        } else if (strcmp("-h", argv[i]) == 0 || strcmp("--help", argv[i]) == 0) {
+            print_usage(argv[0]);
+            return 0;
         }
+    }
 
-        if (strcmp("-n", argv[index]) == 0) {
-            if (index + 1 >= argc) {
-                printf("Missing parameter -n\n");
-                exit(-1);
-            }
-            index++;
-            pkg_name = argv[index];
-
-            if (start_app_flag) {
-                start_app(pkg_name);
-                sleep(1);
-            }
-        }
-
-        if (strcmp("-so", argv[index]) == 0) {
-            if (index + 1 >= argc) {
-                printf("Missing parameter -f\n");
-                exit(-1);
-            }
-            index++;
-            file_name = argv[index];
-        }
-
-        if (strcmp("-f", argv[index]) == 0) { start_app_flag = true; }
-
-        if (strcmp("-d", argv[index]) == 0) {
-            if (index + 1 >= argc) {
-                printf("Missing parameter -d\n");
-                exit(-1);
-            }
-            index++;
-            dex_name = argv[index];
-        }
-        index++;
+    if (custom_so != NULL) {
+        snprintf(cfg.lib_path, sizeof(cfg.lib_path), "%s", custom_so);
+    }
+    if (custom_dex != NULL) {
+        snprintf(cfg.dex_path, sizeof(cfg.dex_path), "%s", custom_dex);
     }
 
     if (pkg_name != NULL) {
-        printf("pkg_name is %s\n", pkg_name);
-        if (get_pid_by_name(&pid, pkg_name)) {
-            printf("getPidByName pid is %d\n", pid);
+        printf("[+] Target package name: %s\n", pkg_name);
+        if (start_app_flag) {
+            start_app(pkg_name);
+            // 轮询等待目标进程启动（最多等待 5 秒）
+            for (int retry = 0; retry < 25; retry++) {
+                if (get_pid_by_name(&cfg.pid, pkg_name) && cfg.pid > 0) {
+                    break;
+                }
+                usleep(200 * 1000);
+            }
+        } else {
+            get_pid_by_name(&cfg.pid, pkg_name);
         }
     }
 
-    if (pid == 0) {
-        printf("not found target\n");
-        exit(0);
+    if (cfg.pid <= 0) {
+        printf("[-] Target process not found!\n");
+        print_usage(argv[0]);
+        return -1;
     }
 
-    process_inject.pid = pid;
+    printf("[+] Target PID: %d\n", cfg.pid);
+    printf("[+] Injected SO: %s\n", cfg.lib_path);
+    printf("[+] Injected DEX: %s\n", cfg.dex_path);
 
-    if (dex_name != NULL) {
-        printf("dex_name is %s\n", dex_name);
-        strcpy(process_inject.dex_name, strdup(dex_name));
-    }
-
-
-    if (file_name != NULL) {
-        printf("file_name is %s\n", file_name);
-        strcpy(process_inject.lib_name, strdup(file_name));
-    }
-}
-
-int test(int argc, char *argv[]) {
-    //初始化dex so
-    init_lib();
-    //处理参数
-    handle_parameter(argc, argv);
-
-    return inject_remote_process(process_inject.pid, process_inject.lib_name,
-                                 process_inject.entry_fun, process_inject.dex_name, 1);
+    return inject_remote_process(cfg.pid, cfg.lib_path, cfg.entry_func, cfg.dex_path);
 }

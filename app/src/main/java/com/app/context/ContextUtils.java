@@ -1,80 +1,130 @@
 package com.app.context;
 
 import android.app.Activity;
-import android.app.ActivityManager;
 import android.app.Application;
 import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.util.Log;
+import android.os.Handler;
+import android.os.Looper;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class ContextUtils {
-    private static ContextUtils mContextUtils;
-    private ClassLoader mClassLoader;
-
-    private ContextUtils() {
-    }
+    private static volatile ContextUtils sInstance;
+    private final ClassLoader mClassLoader;
+    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
 
     private ContextUtils(ClassLoader classLoader) {
         this.mClassLoader = classLoader;
     }
 
     public static synchronized ContextUtils getInstance(ClassLoader classLoader) {
-        if (mContextUtils == null) {
-            mContextUtils = new ContextUtils(classLoader);
+        if (sInstance == null) {
+            sInstance = new ContextUtils(classLoader);
         }
-        return mContextUtils;
+        return sInstance;
     }
 
-    public static synchronized ContextUtils getInstance() {
-        if (mContextUtils == null) {
-            throw new RuntimeException("mContextUtils is null");
+    public static ContextUtils getInstance() {
+        if (sInstance == null) {
+            throw new IllegalStateException("ContextUtils is not initialized yet");
         }
-        return mContextUtils;
+        return sInstance;
     }
 
-    public void runOnUiThread(RunUiInterface runUiInterface) {
-        Activity topActivity = getTopActivity();
-        topActivity.runOnUiThread(() -> {
-            runUiInterface.fun();
+    /**
+     * 在主线程异步执行任务（不依赖 topActivity 是否为空）
+     */
+    public void runOnUiThread(RunUiInterface task) {
+        if (task == null) {
+            return;
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            task.fun();
+        } else {
+            mMainHandler.post(task::fun);
+        }
+    }
+
+    /**
+     * 在主线程同步执行带返回值的任务，带超时保护（用于后台 WebSocket 线程安全读取 View 树或截图）
+     */
+    public <T> T callOnUiThreadSync(Callable<T> callable, long timeoutMs) {
+        if (callable == null) {
+            return null;
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            try {
+                return callable.call();
+            } catch (Exception e) {
+                e.printStackTrace();
+                return null;
+            }
+        }
+
+        final AtomicReference<T> resultRef = new AtomicReference<>();
+        final CountDownLatch latch = new CountDownLatch(1);
+        mMainHandler.post(() -> {
+            try {
+                resultRef.set(callable.call());
+            } catch (Exception e) {
+                e.printStackTrace();
+            } finally {
+                latch.countDown();
+            }
         });
+
+        try {
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return resultRef.get();
     }
 
-    public Application geApplication() {
+    public Application getApplication() {
         try {
-            Application application =
-                    (Application) mClassLoader.loadClass("android.app.ActivityThread")
-                            .getMethod("currentApplication")
-                            .invoke(null, (Object[]) null);
-            return application;
+            return (Application) mClassLoader.loadClass("android.app.ActivityThread")
+                    .getMethod("currentApplication")
+                    .invoke(null, (Object[]) null);
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            throw new RuntimeException("Failed to reflection get currentApplication()", e);
         }
+    }
+
+    /**
+     * 兼容原拼写错误的方法名
+     */
+    public Application geApplication() {
+        return getApplication();
     }
 
     public PackageManager getPackageManager() {
-        PackageManager packageManager = geApplication().getPackageManager();
-        return packageManager;
+        return getApplication().getPackageManager();
     }
 
-    public List<Class> getAllActivityClass() {
+    public List<Class<?>> getAllActivityClass() {
         PackageManager packageManager = getPackageManager();
-        ArrayList<Class> list = new ArrayList<>();
-
-        Context context = geApplication();
+        List<Class<?>> list = new ArrayList<>();
+        Context context = getApplication();
         try {
-            PackageInfo packageInfo = packageManager.getPackageInfo(context.getPackageName(), PackageManager.GET_ACTIVITIES);
-
-            for (ActivityInfo activityInfo : packageInfo.activities) {
-                Class aClass = Class.forName(activityInfo.name);
-                list.add(aClass);
+            PackageInfo packageInfo = packageManager.getPackageInfo(
+                    context.getPackageName(), PackageManager.GET_ACTIVITIES);
+            if (packageInfo.activities != null) {
+                for (ActivityInfo activityInfo : packageInfo.activities) {
+                    Class<?> aClass = Class.forName(activityInfo.name, false, mClassLoader);
+                    list.add(aClass);
+                }
             }
         } catch (Exception exception) {
             throw new RuntimeException(exception);
@@ -82,69 +132,84 @@ public class ContextUtils {
         return list;
     }
 
-    public String getTopActivityName() {
-        Application application = geApplication();
-        ActivityManager activityManager = (ActivityManager) application.getSystemService(Application.ACTIVITY_SERVICE);
-        List<ActivityManager.RunningTaskInfo> runningTasks = activityManager.getRunningTasks(1);
-        ActivityManager.RunningTaskInfo runningTaskInfo = runningTasks.get(0);
-        return runningTaskInfo.topActivity.getClassName();
-    }
-
+    /**
+     * 获取当前处于前台（未 paused）的 Activity，避免使用在 Android 5.0+ 已废弃的 ActivityManager.getRunningTasks
+     */
     public Activity getTopActivity() {
-        List<Activity> runningActivitys = getRunningActivitys();
-        String topActivityName = getTopActivityName();
-//        Log.i("SharkChilli", "getTopActivity: " + topActivityName);
-
-        if (runningActivitys.size() == 1) {
-            return runningActivitys.get(0);
+        List<Activity> runningActivities = getRunningActivitys();
+        if (runningActivities.isEmpty()) {
+            return null;
         }
 
-        for (Activity activityRun : runningActivitys) {
-            if (topActivityName.equals(activityRun.getClass().getName())) {
-                return activityRun;
+        try {
+            Class<?> activityThreadClass = mClassLoader.loadClass("android.app.ActivityThread");
+            Object activityThread = activityThreadClass.getMethod("currentActivityThread").invoke(null);
+            Field mActivitiesField = activityThreadClass.getDeclaredField("mActivities");
+            mActivitiesField.setAccessible(true);
+            Object mActivities = mActivitiesField.get(activityThread);
+
+            if (mActivities instanceof Map) {
+                Map<?, ?> arrayMap = (Map<?, ?>) mActivities;
+                for (Object record : arrayMap.values()) {
+                    if (record == null) continue;
+                    Class<?> recordClass = record.getClass();
+                    Field pausedField = recordClass.getDeclaredField("paused");
+                    pausedField.setAccessible(true);
+                    if (!pausedField.getBoolean(record)) {
+                        Field activityField = recordClass.getDeclaredField("activity");
+                        activityField.setAccessible(true);
+                        return (Activity) activityField.get(record);
+                    }
+                }
             }
-//            Log.i("SharkChilli", "activityRun: " + activityRun);
+        } catch (Exception e) {
+            e.printStackTrace();
         }
-        return null;
+
+        return runningActivities.get(0);
     }
 
     public List<Activity> getRunningActivitys() {
         List<Activity> list = new ArrayList<>();
         try {
-            Class<Application> applicationClass = Application.class;
-            Field mLoadedApkField = applicationClass.getDeclaredField("mLoadedApk");
+            Application application = getApplication();
+            if (application == null) {
+                return Collections.emptyList();
+            }
+
+            Field mLoadedApkField = Application.class.getDeclaredField("mLoadedApk");
             mLoadedApkField.setAccessible(true);
-
-            Application application = geApplication();
             Object mLoadedApk = mLoadedApkField.get(application);
-            Class<?> mLoadedApkClass = mLoadedApk.getClass();
-            Field mActivityThreadField = mLoadedApkClass.getDeclaredField("mActivityThread");
+            if (mLoadedApk == null) {
+                return Collections.emptyList();
+            }
 
+            Field mActivityThreadField = mLoadedApk.getClass().getDeclaredField("mActivityThread");
             mActivityThreadField.setAccessible(true);
             Object mActivityThread = mActivityThreadField.get(mLoadedApk);
-            Class<?> mActivityThreadClass = mActivityThread.getClass();
-            Field mActivitiesField = mActivityThreadClass.getDeclaredField("mActivities");
+            if (mActivityThread == null) {
+                return Collections.emptyList();
+            }
+
+            Field mActivitiesField = mActivityThread.getClass().getDeclaredField("mActivities");
             mActivitiesField.setAccessible(true);
-            // ActivityThread.ActivityClientRecord
             Object mActivities = mActivitiesField.get(mActivityThread);
-            // 注意这里一定写成Map，低版本这里用的是HashMap，高版本用的是ArrayMap
+
             if (mActivities instanceof Map) {
-                @SuppressWarnings("unchecked")
-                Map<Object, Object> arrayMap = (Map<Object, Object>) mActivities;
-                for (Map.Entry<Object, Object> entry : arrayMap.entrySet()) {
-                    Object value = entry.getValue();
-                    Class<?> activityClientRecordClass = value.getClass();
-                    Field activityField = activityClientRecordClass.getDeclaredField("activity");
+                Map<?, ?> arrayMap = (Map<?, ?>) mActivities;
+                for (Object value : arrayMap.values()) {
+                    if (value == null) continue;
+                    Field activityField = value.getClass().getDeclaredField("activity");
                     activityField.setAccessible(true);
-                    Object o = activityField.get(value);
-                    list.add((Activity) o);
+                    Activity activity = (Activity) activityField.get(value);
+                    if (activity != null && !activity.isDestroyed()) {
+                        list.add(activity);
+                    }
                 }
             }
         } catch (Exception e) {
             e.printStackTrace();
-            list = null;
         }
-
         return list;
     }
 }
