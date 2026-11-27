@@ -220,54 +220,162 @@
     <!-- Top Header -->
     <header class="paper-header">
       <div class="tag-row">
-        <span class="tag tag-b">1. 编译三大核心产物</span>
-        <span class="tag tag-p">2. 产物职责与部署运行</span>
-        <span class="tag tag-g">3. 跨进程通信、注入与远控交互</span>
-        <span class="tag tag-a">4. 支持运行环境与系统兼容性</span>
+        <span class="tag tag-a">1. 支持运行环境与系统兼容性</span>
+        <span class="tag tag-b">2. 编译三大核心产物</span>
+        <span class="tag tag-p">3. 产物职责与部署运行</span>
+        <span class="tag tag-g">4. 跨进程通信、注入与远控交互</span>
       </div>
       <h1>SharkInject 项目架构与运行机制说明书</h1>
       <p>
         SharkInject 是一个针对 Android 平台（支持 ARM / ARM64）的跨进程动态注入与 UI 远控检视项目。
-        为了清晰理解整个项目，本文按照 <strong>“编译生成了什么产物 → 这些产物各有什么用、如何部署运行 → 运行后多个进程之间如何通信配合完成注入 → 代码所支持的运行环境与版本边界”</strong> 的顺序展开说明。
+        为了清晰理解整个项目，本文按照 <strong>“代码所支持的运行环境与版本边界 → 编译生成了什么产物 → 这些产物各有什么用、如何部署运行 → 运行后多个进程之间如何通信配合完成注入”</strong> 的顺序展开说明。
       </p>
 
       <div class="flow-banner">
         <div class="flow-step">
           <span class="flow-num">1</span>
           <div class="flow-text">
-            第一步：认识编译产物
-            <span class="flow-sub">CMake 与 Gradle 编译出的 3 个核心文件</span>
+            第一步：运行环境与兼容性
+            <span class="flow-sub">Android 版本、CPU 架构、Root 与编译环境</span>
           </div>
         </div>
         <div class="flow-step">
           <span class="flow-num">2</span>
           <div class="flow-text">
-            第二步：产物作用与如何运行
-            <span class="flow-sub">推送至手机 /data/local/tmp 并启动注入命令</span>
+            第二步：认识编译产物
+            <span class="flow-sub">CMake 与 Gradle 编译出的 3 个核心文件</span>
           </div>
         </div>
         <div class="flow-step">
           <span class="flow-num">3</span>
           <div class="flow-text">
-            第三步：进程间通信与注入协作
-            <span class="flow-sub">Shell 注入进程 ↔ 目标 App 进程 ↔ PC 远控端</span>
+            第三步：产物作用与如何运行
+            <span class="flow-sub">推送至手机 /data/local/tmp 并启动注入命令</span>
           </div>
         </div>
         <div class="flow-step">
           <span class="flow-num">4</span>
           <div class="flow-text">
-            第四步：运行环境与兼容性
-            <span class="flow-sub">Android 版本、CPU 架构、Root 与编译环境</span>
+            第四步：进程间通信与注入协作
+            <span class="flow-sub">Shell 注入进程 ↔ 目标 App 进程 ↔ PC 远控端</span>
           </div>
         </div>
       </div>
     </header>
 
     <!-- ================================================================= -->
-    <!-- 第一部分：编译产物与各自作用 -->
+    <!-- 第一部分：运行环境要求与系统兼容性边界 -->
     <!-- ================================================================= -->
     <section class="section">
-      <h2>第一部分：项目编译产物与核心作用 (Build Artifacts &amp; Roles)</h2>
+      <h2>第一部分：代码支持的运行环境与系统兼容性说明 (Runtime &amp; Build Environment)</h2>
+      <p class="section-lead">
+        由于本项目涉及底层 Linux <code>ptrace</code> 寄存器操纵、ELF 符号表解析以及 ART 虚拟机内部反射与内联 Hook（<code>SandHook</code>），其运行环境对 <strong>Android 系统版本、CPU 架构、设备权限以及开发编译环境</strong> 有明确的要求：
+      </p>
+
+      <!-- 1. Android 版本兼容性矩阵表 -->
+      <div style="margin-bottom: 24px;">
+        <h3 style="font-size: 16px; font-weight: 700; color: #0f172a; margin-bottom: 10px;">1. 目标设备 Android 系统版本兼容性矩阵</h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width: 20%;">Android 版本 (API Level)</th>
+              <th style="width: 16%;">支持状态</th>
+              <th style="width: 28%;">底层机制适配情况</th>
+              <th>环境要求与注意事项</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Android 7.0 ~ 8.1</strong><br/><code>API 24 ~ 27 (Nougat / Oreo)</code></td>
+              <td><span class="tag tag-g">最佳支持 (黄金环境)</span></td>
+              <td>
+                • <code>ptrace</code> 修正 <code>LR = libc.so</code> 基址并从 <code>libdl.so</code> 解析 <code>dlopen</code><br/>
+                • <code>fake_dlfcn</code> 解析 <code>/system/lib64/libandroid_runtime.so</code><br/>
+                • <code>SandHook 4.2.1</code> 完整支持 ART 方法 Hook
+              </td>
+              <td>项目原始设计的核心目标版本（尤其是 <strong>Android 8.0/8.1 arm64</strong>），所有 Native 注入与 Java Hook 均稳定运行。</td>
+            </tr>
+            <tr>
+              <td><strong>Android 9.0 ~ 10</strong><br/><code>API 28 ~ 29 (Pie / Q)</code></td>
+              <td><span class="tag tag-g">完整支持</span></td>
+              <td>
+                • <code>module_utils</code> 与 <code>fake_dlfcn</code> 已适配 Android 10 引入的 <code>/apex/com.android.runtime/lib64/</code> 路径<br/>
+                • <code>SandHook 4.2.1</code> 最高官方适配至 Android 10 (API 29)
+              </td>
+              <td>若目标 App 开启了非公开 API 限制（Hidden API），建议配合关闭 SELinux（<code>setenforce 0</code>）运行。</td>
+            </tr>
+            <tr>
+              <td><strong>Android 11+</strong><br/><code>API 30+ (R 及以上)</code></td>
+              <td><span class="tag tag-a">部分支持 (仅注入层)</span></td>
+              <td>
+                • <strong>C++ Ptrace 注入层与 Dex 加载层</strong>：仍可正常工作（需补充 APEX <code>com.android.art</code> 路径）<br/>
+                • <strong>Java Hook 层</strong>：内置的 <code>SandHook 4.2.1</code> 未适配 Android 11+ 的 <code>ArtMethod</code> 结构变更
+              </td>
+              <td>若在 Android 11+ 运行，不使用 Xposed/SandHook 的纯反射功能（如 <code>ContextUtils</code> 获取 Activity、抓取 View 树、截图）可用；若需方法 Hook 需将 SandHook 替换为 <code>LSPlant</code> 或 <code>Pine</code>。</td>
+            </tr>
+            <tr>
+              <td><strong>Android 5.0 ~ 6.0</strong><br/><code>API 21 ~ 23 (Lollipop / M)</code></td>
+              <td><span class="tag tag-b">向下兼容 (Native 层)</span></td>
+              <td>
+                • C++ 代码中保留了 <code>sdk_ver &lt;= 23</code> 分支（从 <code>/system/bin/linker</code> 解析 <code>dlopen</code>，<code>LR</code> 设为 <code>0</code>）
+              </td>
+              <td>当前 <code>app/build.gradle</code> 的 <code>minSdkVersion</code> 设为 <code>24</code>；若需在 Android 6.0 运行需将 <code>minSdkVersion</code> 调低至 <code>21</code> 重新编译 Dex。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 2. CPU 架构、权限与网络环境要求 (3列卡片) -->
+      <div class="artifact-grid">
+        <!-- CPU 架构 -->
+        <div class="artifact-card card-blue">
+          <div class="artifact-header">
+            <span class="artifact-name">CPU 指令集架构</span>
+            <span class="artifact-type tag-b">ABI 匹配要求</span>
+          </div>
+          <ul class="role-list">
+            <li><strong>默认编译架构：</strong><code>arm64-v8a</code>（64 位 ARM 真机，推荐首选）与 <code>armeabi-v7a</code>（32 位 ARM）。</li>
+            <li><strong>必须严格位数对齐：</strong><code>SharkInject</code> 可执行文件、<code>libLoadModule.so</code> 与<strong>目标 App 进程的运行位数必须完全一致</strong>（64 位进程必须用 <code>arm64-v8a</code> 产物注入，32 位进程必须用 <code>armeabi-v7a</code> 产物注入，不可跨位数 <code>ptrace</code>）。</li>
+            <li><strong>模拟器支持：</strong>C++ 源码中已包含 <code>__i386__</code> 与 <code>__x86_64__</code> 寄存器分支，但 <code>SandHook</code> 仅支持 ARM/ARM64（或带 ARM 转译的模拟器）。</li>
+          </ul>
+        </div>
+
+        <!-- Root 与 SELinux -->
+        <div class="artifact-card card-purple">
+          <div class="artifact-header">
+            <span class="artifact-name">Root 权限与 SELinux</span>
+            <span class="artifact-type tag-p">设备安全环境</span>
+          </div>
+          <ul class="role-list">
+            <li><strong>必须具备 Root (su) 权限：</strong>普通权限无法对其他 UID 的应用进程执行 <code>PTRACE_ATTACH</code>，也无法遍历其他进程的 <code>/proc/&lt;pid&gt;/maps</code>。</li>
+            <li><strong>SELinux 状态：</strong>代码在注入前会自动通过 <code>setxattr</code> 将 <code>libLoadModule.so</code> 的安全上下文修改为 <code>u:object_r:system_file:s0</code>；若部分定制 ROM 的 SELinux 策略仍拦截目标进程加载 <code>/data/local/tmp/</code> 下的文件，可在注入前执行 <code>su -c "setenforce 0"</code> 切换为宽容模式（Permissive）。</li>
+            <li><strong>反调试检测：</strong>目标 App 若有 ptrace 占坑保护或 Seccomp 过滤，需先过掉反调试。</li>
+          </ul>
+        </div>
+
+        <!-- 网络与编译环境 -->
+        <div class="artifact-card card-emerald">
+          <div class="artifact-header">
+            <span class="artifact-name">网络与开发编译环境</span>
+            <span class="artifact-type tag-g">网络 &amp; 工具链</span>
+          </div>
+          <ul class="role-list">
+            <li><strong>目标 App 网络权限：</strong><code>classes.dex</code> 内部会启动 WebSocket 客户端连接远控端（默认 <code>ws://192.168.124.7:9873</code>，可通过系统属性 <code>-Dshark.ws.url</code> 覆盖），因此<strong>被注入的目标 App 本身需拥有 <code>INTERNET</code> 权限</strong>，且手机与 PC 处于同一局域网（或通过 <code>adb reverse tcp:9873 tcp:9873</code> 端口转发）。</li>
+            <li><strong>开发机编译环境：</strong>
+              <br/>• JDK / JBR：<code>Java 17 ~ 21</code>
+              <br/>• Gradle / AGP：<code>Gradle 8.7</code> + <code>AGP 8.2.2</code>
+              <br/>• Android SDK / NDK：<code>CompileSdk 33</code>、<code>NDK 25.2.9519653</code>、<code>CMake 3.22.1</code>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- 第二部分：编译产物与各自作用 -->
+    <!-- ================================================================= -->
+    <section class="section">
+      <h2>第二部分：项目编译产物与核心作用 (Build Artifacts &amp; Roles)</h2>
       <p class="section-lead">
         本项目虽然以 Android Studio 工程形式组织，但<strong>最终目的并不是在手机上安装一个普通 APK</strong>，而是通过构建任务（<code>./gradlew assembleDebug</code>）利用 NDK/CMake 和 D8 编译器生成以下 <strong>3 个互相配合的核心产物文件</strong>：
       </p>
@@ -400,10 +508,10 @@
     </section>
 
     <!-- ================================================================= -->
-    <!-- 第二部分：如何部署与运行这些产物 -->
+    <!-- 第三部分：如何部署与运行这些产物 -->
     <!-- ================================================================= -->
     <section class="section">
-      <h2>第二部分：这些产物如何部署与运行 (Deployment &amp; Execution)</h2>
+      <h2>第三部分：这些产物如何部署与运行 (Deployment &amp; Execution)</h2>
       <p class="section-lead">
         三个产物编译完成后，必须放到已 Root 的 Android 设备的同一工作目录（默认均为 <code>/data/local/tmp/</code>）下配合运行。项目提供了 <strong>Gradle 一键全自动运行</strong> 和 <strong>命令行手动运行</strong> 两种方式：
       </p>
@@ -484,10 +592,10 @@ cd /data/local/tmp
     </section>
 
     <!-- ================================================================= -->
-    <!-- 第三部分：运行后进程间如何通信、交换数据并完成注入与远控 -->
+    <!-- 第四部分：运行后进程间如何通信、交换数据并完成注入与远控 -->
     <!-- ================================================================= -->
     <section class="section">
-      <h2>第三部分：运行后多进程如何通信、交换数据并完成注入与远控</h2>
+      <h2>第四部分：运行后多进程如何通信、交换数据并完成注入与远控</h2>
       <p class="section-lead">
         当你在终端敲下 <code>./SharkInject -f -n &lt;目标包名&gt;</code> 后，系统中涉及到 <strong>3 个进程实体（SharkInject 注入进程、目标 App 宿主进程、PC WebSocket 服务端进程）</strong> 以及 <strong>4 个阶段的跨进程/跨语言数据交换</strong>。下方总览图展示了完整的通信机制：
       </p>
@@ -653,114 +761,6 @@ cd /data/local/tmp
             <strong>通信介质：</strong><code>MainLooper Handler</code> + <code>WebSocket</code>。<br/>
             Java 载荷启动后与 PC 端建立 WebSocket 长连接。当后台 WebSocket 线程收到 PC 发来的 <code>GET_LAYOUT</code> 或 <code>GET_LAYOUT_IMG</code> 指令时，通过 <code>CountDownLatch</code> 同步切回目标 App 的 <strong>UI 主线程</strong>，安全地遍历所有活跃 Activity 的 <code>DecorView</code> 控件树或调用 <code>Canvas</code> 渲染无状态栏截图，最后通过 WebSocket 发回 PC。
           </p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ================================================================= -->
-    <!-- 第四部分：运行环境要求与系统兼容性边界 -->
-    <!-- ================================================================= -->
-    <section class="section">
-      <h2>第四部分：代码支持的运行环境与系统兼容性说明 (Runtime &amp; Build Environment)</h2>
-      <p class="section-lead">
-        由于本项目涉及底层 Linux <code>ptrace</code> 寄存器操纵、ELF 符号表解析以及 ART 虚拟机内部反射与内联 Hook（<code>SandHook</code>），其运行环境对 <strong>Android 系统版本、CPU 架构、设备权限以及开发编译环境</strong> 有明确的要求：
-      </p>
-
-      <!-- 1. Android 版本兼容性矩阵表 -->
-      <div style="margin-bottom: 24px;">
-        <h3 style="font-size: 16px; font-weight: 700; color: #0f172a; margin-bottom: 10px;">1. 目标设备 Android 系统版本兼容性矩阵</h3>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th style="width: 20%;">Android 版本 (API Level)</th>
-              <th style="width: 16%;">支持状态</th>
-              <th style="width: 28%;">底层机制适配情况</th>
-              <th>环境要求与注意事项</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>Android 7.0 ~ 8.1</strong><br/><code>API 24 ~ 27 (Nougat / Oreo)</code></td>
-              <td><span class="tag tag-g">最佳支持 (黄金环境)</span></td>
-              <td>
-                • <code>ptrace</code> 修正 <code>LR = libc.so</code> 基址并从 <code>libdl.so</code> 解析 <code>dlopen</code><br/>
-                • <code>fake_dlfcn</code> 解析 <code>/system/lib64/libandroid_runtime.so</code><br/>
-                • <code>SandHook 4.2.1</code> 完整支持 ART 方法 Hook
-              </td>
-              <td>项目原始设计的核心目标版本（尤其是 <strong>Android 8.0/8.1 arm64</strong>），所有 Native 注入与 Java Hook 均稳定运行。</td>
-            </tr>
-            <tr>
-              <td><strong>Android 9.0 ~ 10</strong><br/><code>API 28 ~ 29 (Pie / Q)</code></td>
-              <td><span class="tag tag-g">完整支持</span></td>
-              <td>
-                • <code>module_utils</code> 与 <code>fake_dlfcn</code> 已适配 Android 10 引入的 <code>/apex/com.android.runtime/lib64/</code> 路径<br/>
-                • <code>SandHook 4.2.1</code> 最高官方适配至 Android 10 (API 29)
-              </td>
-              <td>若目标 App 开启了非公开 API 限制（Hidden API），建议配合关闭 SELinux（<code>setenforce 0</code>）运行。</td>
-            </tr>
-            <tr>
-              <td><strong>Android 11+</strong><br/><code>API 30+ (R 及以上)</code></td>
-              <td><span class="tag tag-a">部分支持 (仅注入层)</span></td>
-              <td>
-                • <strong>C++ Ptrace 注入层与 Dex 加载层</strong>：仍可正常工作（需补充 APEX <code>com.android.art</code> 路径）<br/>
-                • <strong>Java Hook 层</strong>：内置的 <code>SandHook 4.2.1</code> 未适配 Android 11+ 的 <code>ArtMethod</code> 结构变更
-              </td>
-              <td>若在 Android 11+ 运行，不使用 Xposed/SandHook 的纯反射功能（如 <code>ContextUtils</code> 获取 Activity、抓取 View 树、截图）可用；若需方法 Hook 需将 SandHook 替换为 <code>LSPlant</code> 或 <code>Pine</code>。</td>
-            </tr>
-            <tr>
-              <td><strong>Android 5.0 ~ 6.0</strong><br/><code>API 21 ~ 23 (Lollipop / M)</code></td>
-              <td><span class="tag tag-b">向下兼容 (Native 层)</span></td>
-              <td>
-                • C++ 代码中保留了 <code>sdk_ver &lt;= 23</code> 分支（从 <code>/system/bin/linker</code> 解析 <code>dlopen</code>，<code>LR</code> 设为 <code>0</code>）
-              </td>
-              <td>当前 <code>app/build.gradle</code> 的 <code>minSdkVersion</code> 设为 <code>24</code>；若需在 Android 6.0 运行需将 <code>minSdkVersion</code> 调低至 <code>21</code> 重新编译 Dex。</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- 2. CPU 架构、权限与网络环境要求 (3列卡片) -->
-      <div class="artifact-grid" style="margin-bottom: 24px;">
-        <!-- CPU 架构 -->
-        <div class="artifact-card card-blue">
-          <div class="artifact-header">
-            <span class="artifact-name">CPU 指令集架构</span>
-            <span class="artifact-type tag-b">ABI 匹配要求</span>
-          </div>
-          <ul class="role-list">
-            <li><strong>默认编译架构：</strong><code>arm64-v8a</code>（64 位 ARM 真机，推荐首选）与 <code>armeabi-v7a</code>（32 位 ARM）。</li>
-            <li><strong>必须严格位数对齐：</strong><code>SharkInject</code> 可执行文件、<code>libLoadModule.so</code> 与<strong>目标 App 进程的运行位数必须完全一致</strong>（64 位进程必须用 <code>arm64-v8a</code> 产物注入，32 位进程必须用 <code>armeabi-v7a</code> 产物注入，不可跨位数 `ptrace`）。</li>
-            <li><strong>模拟器支持：</strong>C++ 源码中已包含 <code>__i386__</code> 与 <code>__x86_64__</code> 寄存器分支，但 <code>SandHook</code> 仅支持 ARM/ARM64（或带 ARM 转译的模拟器）。</li>
-          </ul>
-        </div>
-
-        <!-- Root 与 SELinux -->
-        <div class="artifact-card card-purple">
-          <div class="artifact-header">
-            <span class="artifact-name">Root 权限与 SELinux</span>
-            <span class="artifact-type tag-p">设备安全环境</span>
-          </div>
-          <ul class="role-list">
-            <li><strong>必须具备 Root (su) 权限：</strong>普通权限无法对其他 UID 的应用进程执行 <code>PTRACE_ATTACH</code>，也无法遍历其他进程的 <code>/proc/&lt;pid&gt;/maps</code>。</li>
-            <li><strong>SELinux 状态：</strong>代码在注入前会自动通过 <code>setxattr</code> 将 <code>libLoadModule.so</code> 的安全上下文修改为 <code>u:object_r:system_file:s0</code>；若部分定制 ROM 的 SELinux 策略仍拦截目标进程加载 <code>/data/local/tmp/</code> 下的文件，可在注入前执行 <code>su -c "setenforce 0"</code> 切换为宽容模式（Permissive）。</li>
-            <li><strong>反调试检测：</strong>目标 App 若有 ptrace 占坑保护或 Seccomp 过滤，需先过掉反调试。</li>
-          </ul>
-        </div>
-
-        <!-- 网络与编译环境 -->
-        <div class="artifact-card card-emerald">
-          <div class="artifact-header">
-            <span class="artifact-name">网络与开发编译环境</span>
-            <span class="artifact-type tag-g">网络 &amp; 工具链</span>
-          </div>
-          <ul class="role-list">
-            <li><strong>目标 App 网络权限：</strong><code>classes.dex</code> 内部会启动 WebSocket 客户端连接远控端（默认 <code>ws://192.168.124.7:9873</code>，可通过系统属性 <code>-Dshark.ws.url</code> 覆盖），因此<strong>被注入的目标 App 本身需拥有 <code>INTERNET</code> 权限</strong>，且手机与 PC 处于同一局域网（或通过 <code>adb reverse tcp:9873 tcp:9873</code> 端口转发）。</li>
-            <li><strong>开发机编译环境：</strong>
-              <br/>• JDK / JBR：<code>Java 17 ~ 21</code>
-              <br/>• Gradle / AGP：<code>Gradle 8.7</code> + <code>AGP 8.2.2</code>
-              <br/>• Android SDK / NDK：<code>CompileSdk 33</code>、<code>NDK 25.2.9519653</code>、<code>CMake 3.22.1</code>
-            </li>
-          </ul>
         </div>
       </div>
     </section>
