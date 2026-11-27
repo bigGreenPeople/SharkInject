@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SharkInject 实战教学讲义：从零看懂 Android 跨进程注入与 UI 远控</title>
+  <style>
+    :root {
+      --bg-page: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --blue: #2563eb;
+      --blue-bg: #eff6ff;
+      --blue-border: #93c5fd;
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+      --purple-border: #c4b5fd;
+      --emerald: #059669;
+      --emerald-bg: #ecfdf5;
+      --emerald-border: #6ee7b7;
+      --amber: #d97706;
+      --amber-bg: #fffbeb;
+      --amber-border: #fcd34d;
+      --rose: #e11d48;
+      --rose-bg: #fff1f2;
+      --rose-border: #fda4af;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.75;
+    }
+
+    /* Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .topbar-brand {
+      display: flex; align-items: center; gap: 12px;
+      font-weight: 800; font-size: 16px; color: #0f172a;
+    }
+    .topbar-badge {
+      font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px;
+      background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-border);
+    }
+    .topbar-nav { display: flex; gap: 10px; align-items: center; }
+    .btn-link {
+      text-decoration: none; font-size: 13px; font-weight: 600;
+      padding: 6px 14px; border-radius: 8px;
+      border: 1px solid var(--border); color: var(--text-muted);
+      background: #ffffff; cursor: pointer; transition: all 0.15s;
+    }
+    .btn-link:hover, .btn-link.primary {
+      background: var(--blue); color: #ffffff; border-color: var(--blue);
+    }
+
+    /* Main Layout with Sidebar */
+    .layout {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      gap: 28px;
+      padding: 28px 24px 90px;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+    }
+
+    /* Sticky Sidebar Outline */
+    .sidebar {
+      position: sticky;
+      top: 76px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 18px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    }
+    .sidebar-title {
+      font-size: 13px; font-weight: 800; color: var(--text-muted);
+      text-transform: uppercase; letter-spacing: 0.5px;
+      margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    }
+    .toc-list { list-style: none; }
+    .toc-list li { margin-bottom: 6px; }
+    .toc-list a {
+      display: block; text-decoration: none; font-size: 13.5px; font-weight: 600;
+      color: var(--text-muted); padding: 7px 10px; border-radius: 7px;
+      transition: all 0.15s;
+    }
+    .toc-list a:hover {
+      background: var(--blue-bg); color: var(--blue);
+    }
+    .toc-sub {
+      font-size: 12px; color: #64748b; font-weight: 400; display: block; margin-top: 2px;
+    }
+
+    /* Content Area */
+    .content { min-width: 0; }
+
+    /* Hero Banner */
+    .course-hero {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-top: 5px solid var(--blue);
+      border-radius: 14px;
+      padding: 34px 38px;
+      margin-bottom: 28px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+    }
+    .course-hero h1 { font-size: 29px; font-weight: 800; color: #0f172a; margin-bottom: 12px; }
+    .course-hero p { font-size: 15.5px; color: var(--text-muted); margin-bottom: 20px; }
+
+    .goal-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px;
+    }
+    .goal-item {
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px 15px; font-size: 13.5px;
+    }
+    .goal-item strong { display: block; color: #0f172a; margin-bottom: 3px; font-size: 14px; }
+
+    /* Lesson Card */
+    .lesson {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 32px 36px;
+      margin-bottom: 30px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+      scroll-margin-top: 78px;
+    }
+    .lesson-header {
+      display: flex; align-items: center; gap: 12px;
+      padding-bottom: 14px; margin-bottom: 22px;
+      border-bottom: 2px solid var(--bg-subtle);
+    }
+    .lesson-badge {
+      font-size: 12.5px; font-weight: 800; padding: 4px 12px; border-radius: 6px;
+      background: var(--blue); color: #ffffff; flex-shrink: 0;
+    }
+    .lesson-badge.purple { background: var(--purple); }
+    .lesson-badge.emerald { background: var(--emerald); }
+    .lesson-badge.amber { background: var(--amber); }
+    .lesson-badge.rose { background: var(--rose); }
+
+    .lesson-title { font-size: 21px; font-weight: 800; color: #0f172a; }
+
+    /* Teaching Callouts (Q&A / Speaker Notes / Key Takeaway) */
+    .callout {
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      font-size: 14.5px;
+    }
+    .callout-title {
+      font-weight: 800; font-size: 14.5px; margin-bottom: 6px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .callout-question {
+      background: var(--amber-bg); border: 1px solid var(--amber-border); border-left: 4px solid var(--amber);
+      color: #78350f;
+    }
+    .callout-answer {
+      background: var(--blue-bg); border: 1px solid var(--blue-border); border-left: 4px solid var(--blue);
+      color: #1e3a8a;
+    }
+    .callout-pitfall {
+      background: var(--rose-bg); border: 1px solid var(--rose-border); border-left: 4px solid var(--rose);
+      color: #881337;
+    }
+    .callout-speaker {
+      background: #f8fafc; border: 1px dashed #94a3b8;
+      color: #334155; font-size: 13.5px; margin-top: 16px;
+    }
+
+    /* Code + Explanation Split View */
+    .code-walkthrough {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
+      margin: 18px 0;
+      align-items: start;
+    }
+    @media (max-width: 920px) {
+      .code-walkthrough { grid-template-columns: 1fr; }
+    }
+
+    .code-panel {
+      background: #0f172a;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+    }
+    .code-panel-header {
+      background: #1e293b;
+      color: #94a3b8;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 12px;
+      padding: 8px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .code-panel-header span.file { color: #38bdf8; font-weight: 700; }
+
+    pre {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 16px 18px;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 12.8px;
+      overflow-x: auto;
+      line-height: 1.6;
+    }
+
+    .explain-panel {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+    .explain-panel h4 {
+      font-size: 15px; font-weight: 800; color: #0f172a; margin-bottom: 12px;
+      padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    }
+    .explain-step {
+      margin-bottom: 12px; font-size: 13.5px; color: #334155;
+    }
+    .explain-step:last-child { margin-bottom: 0; }
+    .step-pill {
+      display: inline-block; font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 4px;
+      background: var(--blue); color: #fff; margin-right: 6px;
+    }
+
+    code {
+      font-family: "JetBrains Mono", Consolas, monospace; font-size: 12.5px;
+      background: #e2e8f0; color: #0f172a; padding: 2px 6px; border-radius: 4px;
+    }
+
+    /* Interactive Step Simulator */
+    .simulator {
+      background: #fcfdff;
+      border: 2px solid var(--blue-border);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin: 20px 0;
+    }
+    .sim-controls {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 18px; flex-wrap: wrap; gap: 10px;
+    }
+    .sim-steps-bar {
+      display: flex; gap: 6px; flex-wrap: wrap;
+    }
+    .sim-step-btn {
+      font-size: 12.5px; font-weight: 700; padding: 7px 13px; border-radius: 7px;
+      border: 1px solid var(--border); background: var(--bg-subtle); color: var(--text-muted);
+      cursor: pointer; transition: all 0.15s;
+    }
+    .sim-step-btn.active {
+      background: var(--blue); color: #ffffff; border-color: var(--blue);
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+    }
+    .sim-nav-btns { display: flex; gap: 8px; }
+    .sim-stage {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      border-radius: 10px; padding: 18px 20px;
+    }
+    @media (max-width: 820px) { .sim-stage { grid-template-columns: 1fr; } }
+
+    .diagram-box {
+      background: #fcfdff; border: 1px solid var(--border);
+      border-radius: 10px; padding: 20px; overflow-x: auto; margin: 16px 0;
+    }
+    svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; }
+
+    .card-box {
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      border-radius: 10px; padding: 18px 20px;
+    }
+    .card-box h4 { font-size: 15.5px; font-weight: 800; color: #0f172a; margin-bottom: 8px; }
+
+    table.data-table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 12px 0; }
+    table.data-table th, table.data-table td {
+      text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border);
+    }
+    table.data-table th { background: #e2e8f0; color: #1e293b; font-weight: 700; }
+  </style>
+</head>
+<body>
+
+  <!-- Top Sticky Navigation -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span>SharkInject 逆向工程实战教学讲义</span>
+      <span class="topbar-badge">教学授课专用版 (Instructor &amp; Student Guide)</span>
+    </div>
+    <div class="topbar-nav">
+      <a href="architecture.html" class="btn-link">查看系统架构说明书 (architecture.html)</a>
+      <button class="btn-link primary" onclick="window.print()">打印 / 导出 PDF 讲义</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Left Course Outline Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-title">课程大纲 (Course Syllabus)</div>
+      <ul class="toc-list">
+        <li>
+          <a href="#intro">
+            课程导学：我们要解决什么问题？
+            <span class="toc-sub">为什么不重打包 APK 而要用进程注入</span>
+          </a>
+        </li>
+        <li>
+          <a href="#lesson-1">
+            第一课：实验环境与三大产物
+            <span class="toc-sub">黄金运行环境 &amp; 编译出的三件套</span>
+          </a>
+        </li>
+        <li>
+          <a href="#lesson-2">
+            第二课：Ptrace 跨进程注入原理
+            <span class="toc-sub">SharkInject 如何把 SO 塞进目标进程</span>
+          </a>
+        </li>
+        <li>
+          <a href="#lesson-3">
+            第三课：从 Native 跨越到 Java
+            <span class="toc-sub">fake_dlopen 拿 JavaVM 与隔离加载 Dex</span>
+          </a>
+        </li>
+        <li>
+          <a href="#lesson-4">
+            第四课：Java 载荷、Hook 与 UI 远控
+            <span class="toc-sub">反射拿 Activity、UI 线程安全截图与 WS</span>
+          </a>
+        </li>
+        <li>
+          <a href="#lesson-5">
+            第五课：动手实验与全流程演练
+            <span class="toc-sub">交互式 7 步注入模拟器 &amp; 课堂思考题</span>
+          </a>
+        </li>
+      </ul>
+    </aside>
+
+    <!-- Main Lesson Content -->
+    <main class="content">
+      <!-- Intro Hero -->
+      <section id="intro" class="course-hero">
+        <h1>Android 跨进程注入、动态 Dex 加载与 UI 远控实战教学</h1>
+        <p>
+          <strong>课程定位：</strong>本课程以开源项目 <code>SharkInject</code> 为教学蓝本，带领学员从零走通 Android 逆向工程中最核心的一条技术链路——<strong>在不修改、不重打包目标 App APK 的前提下，把我们自己写的 C++ 库（<code>.so</code>）和 Java 代码（<code>.dex</code>）注入到正在运行的目标 App 进程里，接管它的 Java 虚拟机与 UI 界面</strong>。
+        </p>
+        <div class="goal-grid">
+          <div class="goal-item">
+            <strong>教学目标 1：掌握 Ptrace 注入</strong>
+            理解如何跨进程计算函数地址、修改寄存器并在目标进程远程调用 <code>mmap</code> / <code>dlopen</code>。
+          </div>
+          <div class="goal-item">
+            <strong>教学目标 2：突破 Android 7.0+ 限制</strong>
+            掌握 Android 7.0+ 的 <code>LR</code> 返回地址校验绕过，以及用 <code>fake_dlopen</code> 获取 <code>JavaVM*</code>。
+          </div>
+          <div class="goal-item">
+            <strong>教学目标 3：免污染动态加载 Dex</strong>
+            理解如何用独立 <code>PathClassLoader</code> 加载插件 Dex 并联动 <code>SandHook</code>。
+          </div>
+          <div class="goal-item">
+            <strong>教学目标 4：跨线程安全操纵 UI</strong>
+            掌握如何通过反射获取运行中的 <code>Activity</code>，并在 UI 主线程抓取控件树与高清截图。
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- 第一课：实验环境与三大产物 -->
+      <!-- ================================================================= -->
+      <section id="lesson-1" class="lesson">
+        <div class="lesson-header">
+          <span class="lesson-badge">第一课</span>
+          <h2 class="lesson-title">实验环境准备与“三件套”编译产物认知</h2>
+        </div>
+
+        <div class="callout callout-question">
+          <div class="callout-title">课堂提问：这个项目打开后是一个 Android Studio 工程，它是要编译出一个 APK 安装到手机上运行吗？</div>
+          <div>
+            <strong>解答：不是！</strong>借用 Android Studio 工程只是为了方便调用 NDK (CMake) 编译 C++ 代码、调用 Gradle (D8) 把 Java 代码和第三方库打包成 <code>classes.dex</code>。我们真正要用的是它编译出来的 <strong>3 个独立文件（注入三件套）</strong>，把它们推送到手机的 <code>/data/local/tmp/</code> 目录下直接从命令行运行。
+          </div>
+        </div>
+
+        <h3 style="font-size: 16.5px; font-weight: 800; margin: 18px 0 10px;">1. 认识编译出来的“注入三件套”及其分工</h3>
+        <div class="diagram-box">
+          <svg viewBox="0 0 1040 190" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+              </marker>
+              <marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed" />
+              </marker>
+            </defs>
+
+            <!-- Box 1 -->
+            <rect x="20" y="20" width="290" height="150" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2" />
+            <text x="38" y="48" fill="#1d4ed8" font-size="15" font-weight="bold">产物 ①：SharkInject</text>
+            <text x="38" y="68" fill="#475569" font-size="12" font-family="monospace">类型: Linux ELF 可执行程序</text>
+            <text x="38" y="94" fill="#0f172a" font-size="13" font-weight="bold">角色比喻：【注射器 / 发射架】</text>
+            <text x="38" y="116" fill="#334155" font-size="12">• 在 Root Shell 命令行作为独立进程运行</text>
+            <text x="38" y="136" fill="#334155" font-size="12">• 负责用 ptrace 暂停目标 App 进程</text>
+            <text x="38" y="154" fill="#334155" font-size="12">• 把产物 ② 强行塞进目标 App 内存里</text>
+
+            <!-- Arrow 1 -> 2 -->
+            <line x1="310" y1="95" x2="372" y2="95" stroke="#2563eb" stroke-width="2.2" marker-end="url(#a1)" />
+            <text x="341" y="84" text-anchor="middle" fill="#2563eb" font-size="11.5" font-weight="bold">dlopen 注入</text>
+
+            <!-- Box 2 -->
+            <rect x="375" y="20" width="290" height="150" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2" />
+            <text x="393" y="48" fill="#6d28d9" font-size="15" font-weight="bold">产物 ②：libLoadModule.so</text>
+            <text x="393" y="68" fill="#475569" font-size="12" font-family="monospace">类型: C++ 动态链接库 (.so)</text>
+            <text x="393" y="94" fill="#0f172a" font-size="13" font-weight="bold">角色比喻：【C++ 到 Java 的转接桥】</text>
+            <text x="393" y="116" fill="#334155" font-size="12">• 运行在目标 App 进程内部</text>
+            <text x="393" y="136" fill="#334155" font-size="12">• 负责在目标进程内找到 JavaVM 指针</text>
+            <text x="393" y="154" fill="#334155" font-size="12">• 创建 ClassLoader 加载产物 ③ 并调用它</text>
+
+            <!-- Arrow 2 -> 3 -->
+            <line x1="665" y1="95" x2="727" y2="95" stroke="#7c3aed" stroke-width="2.2" marker-end="url(#a2)" />
+            <text x="696" y="84" text-anchor="middle" fill="#7c3aed" font-size="11.5" font-weight="bold">JNI 加载调用</text>
+
+            <!-- Box 3 -->
+            <rect x="730" y="20" width="290" height="150" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2" />
+            <text x="748" y="48" fill="#047857" font-size="15" font-weight="bold">产物 ③：classes.dex</text>
+            <text x="748" y="68" fill="#475569" font-size="12" font-family="monospace">类型: ART/Dalvik Java 字节码</text>
+            <text x="748" y="94" fill="#0f172a" font-size="13" font-weight="bold">角色比喻：【真正干活的特工载荷】</text>
+            <text x="748" y="116" fill="#334155" font-size="12">• 在目标 App 的 Java 虚拟机内运行</text>
+            <text x="748" y="136" fill="#334155" font-size="12">• 用 SandHook Hook 方法、反射拿 Activity</text>
+            <text x="748" y="154" fill="#334155" font-size="12">• 通过 WebSocket 向电脑发送视图树与截图</text>
+          </svg>
+        </div>
+
+        <h3 style="font-size: 16.5px; font-weight: 800; margin: 22px 0 10px;">2. 教学实验环境要求（什么设备能跑通？）</h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width: 22%;">环境维度</th>
+              <th style="width: 28%;">推荐配置（课堂演示黄金环境）</th>
+              <th>教学原理解释（为什么要这个环境？）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Android 系统版本</strong></td>
+              <td><strong>Android 8.0 / 8.1 / 9.0 / 10</strong><br/><code>API 24 ~ 29 (Android 7.0 ~ 10)</code></td>
+              <td>
+                • <strong>C++ 注入与 Dex 加载层</strong>：适配了 Android 7.0+ 的 <code>libdl.so</code>、<code>fake_dlopen</code> 及 Android 10 的 <code>/apex/</code> 路径。<br/>
+                • <strong>Java Hook 层</strong>：项目引入的 <code>SandHook 4.2.1</code> 最高支持到 Android 10 (API 29)。若在 Android 11+ 演示，反射抓 UI 和截图能用，但 SandHook 方法 Hook 需升级为 LSPlant。
+              </td>
+            </tr>
+            <tr>
+              <td><strong>CPU 架构与位数</strong></td>
+              <td><strong>arm64-v8a (64位真机)</strong><br/>或 <code>armeabi-v7a (32位)</code></td>
+              <td>
+                <strong>铁律：注入器位数 = SO 位数 = 目标 App 进程位数</strong>。64 位抖音进程必须用 <code>arm64-v8a</code> 编译出的 <code>SharkInject</code> 和 <code>libLoadModule.so</code> 注入，否则 <code>ptrace</code> 读写寄存器结构体大小不匹配会直接失败。
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Root 与 SELinux</strong></td>
+              <td>已 Root 设备（具备 <code>su</code>），建议执行 <code>setenforce 0</code></td>
+              <td>
+                Linux 内核规定只有 <code>CAP_SYS_PTRACE</code> (Root) 才能附加其他 UID 的应用进程；且高版本 SELinux 默认禁止 App 进程从 <code>/data/local/tmp/</code> 加载 <code>.so</code>（代码已内置 <code>setxattr</code> 改为 <code>system_file</code>，关闭 SELinux 最稳妥）。
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout callout-speaker">
+          <strong>讲师授课提示：</strong>在课堂演示前，先带学生执行 <code>./gradlew assembleDebug</code>，打开 <code>app/libs/arm64-v8a/</code> 目录给学生看一眼编译出来的 <code>SharkInject</code> 和 <code>libLoadModule.so</code>，再看一眼 <code>build/intermediates/dex/debug/mergeDexDebug/classes.dex</code>，建立直观印象。
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- 第二课：Ptrace 跨进程注入原理 (SharkInject) -->
+      <!-- ================================================================= -->
+      <section id="lesson-2" class="lesson">
+        <div class="lesson-header">
+          <span class="lesson-badge">第二课</span>
+          <h2 class="lesson-title">Ptrace 跨进程注入原理：如何让别的进程加载我们的 SO？</h2>
+        </div>
+
+        <div class="callout callout-question">
+          <div class="callout-title">核心难点思考：进程 A（SharkInject）和进程 B（目标 App）的内存空间是完全隔离的，进程 A 怎么让进程 B 执行 dlopen("/data/local/tmp/libLoadModule.so")？</div>
+          <div>
+            <strong>破局思路分为三步：</strong><br/>
+            1. <strong>怎么算出函数在对方进程里的地址？</strong>同一个手机上，所有进程加载的系统库（如 <code>libc.so</code>、<code>libdl.so</code>）在库内部的<strong>函数相对偏移（Offset）是完全固定的</strong>！只要查 <code>/proc/pid/maps</code> 拿到对方进程的库基址，加上本地偏移就能算出对方进程的 <code>mmap</code> 和 <code>dlopen</code> 地址。<br/>
+            2. <strong>字符串参数存在哪？</strong><code>dlopen</code> 的第一个参数是字符串指针 <code>const char* path</code>，这个指针必须指向<strong>目标进程 B 自己的内存空间</strong>。所以必须先在进程 B 里远程调用一次 <code>mmap</code> 申请一块内存，再用 <code>ptrace(PTRACE_POKETEXT)</code> 把路径字符串写进去。<br/>
+            3. <strong>怎么知道远程函数执行完了？</strong>把目标进程的 <code>PC</code> 寄存器改成目标函数地址，再故意把返回地址寄存器 <code>LR</code> 设为一个不可执行的地址（Android 7.0+ 设为远程 <code>libc.so</code> 的 ELF 头基址）。当目标函数执行到最后一条 <code>RET</code> 指令跳回 <code>LR</code> 时，会立刻触发 <code>SIGSEGV</code> 段错误信号暂停，外面的 <code>waitpid()</code> 就能精准捕获并从 <code>R0/X0</code> 寄存器读出返回值！
+          </div>
+        </div>
+
+        <!-- 源码对照讲解 1：远程函数地址计算 -->
+        <div class="code-walkthrough">
+          <div class="code-panel">
+            <div class="code-panel-header">
+              <span class="file">app/src/main/cpp/PtraceInject/module_utils.cpp</span>
+              <span>核心考点 1：跨进程函数地址换算公式</span>
+            </div>
+            <pre>void *get_remote_func_addr(pid_t pid,
+                           const char *module_name,
+                           void *local_func_addr) {
+    // 1. 读取 /proc/self/maps 获取本进程该模块的加载基址
+    void *local_module_addr = get_module_base_addr(-1, module_name);
+
+    // 2. 读取 /proc/&lt;pid&gt;/maps 获取目标进程该模块的加载基址
+    void *remote_module_addr = get_module_base_addr(pid, module_name);
+
+    // 3. 经典换算公式：远程函数地址 = 本地函数地址 - 本地基址 + 远程基址
+    void *remote_func_addr = (void *)(
+        (uintptr_t)local_func_addr - (uintptr_t)local_module_addr +
+        (uintptr_t)remote_module_addr
+    );
+    return remote_func_addr;
+}</pre>
+          </div>
+          <div class="explain-panel">
+            <h4>讲师逐行拆解：为什么这个公式一定成立？</h4>
+            <div class="explain-step">
+              <span class="step-pill">原理</span>
+              Android 系统启用了 <strong>ASLR（地址空间布局随机化）</strong>，所以每次启动或不同进程里 <code>libc.so</code> 的加载起始地址（Base Address）都不同。
+            </div>
+            <div class="explain-step">
+              <span class="step-pill">不变性</span>
+              但是 <code>mmap</code> 函数距离 <code>libc.so</code> 文件开头的偏移量 <code>Offset = local_func_addr - local_module_addr</code> 是编译期写死在 ELF 文件里的常量。
+            </div>
+            <div class="explain-step">
+              <span class="step-pill">结论</span>
+              只要通过读取文本文件 <code>/proc/&lt;pid&gt;/maps</code> 找到目标进程的 <code>remote_module_addr</code>，加上 <code>Offset</code> 就得到了目标进程里 <code>mmap</code>、<code>dlopen</code>、<code>dlsym</code> 的准确地址。
+            </div>
+          </div>
+        </div>
+
+        <!-- 源码对照讲解 2：ptrace_call 与 Android 7.0+ LR 寄存器陷阱 -->
+        <div class="code-walkthrough">
+          <div class="code-panel">
+            <div class="code-panel-header">
+              <span class="file">app/src/main/cpp/PtraceInject/ptrace_utils.cpp</span>
+              <span>核心考点 2：ARM64 寄存器传参与 LR 返回捕获</span>
+            </div>
+            <pre>// ARM32 前4个参数放 r0-r3，ARM64 前8个参数放 x0-x7
+for (i = 0; i &lt; num_params &amp;&amp; i &lt; num_param_registers; i++) {
+    regs-&gt;uregs[i] = parameters[i];
+}
+// 超过寄存器数量的参数压入目标进程栈 SP (强制 16 字节对齐)
+if (i &lt; num_params) {
+    size_t stack_bytes = (size_t)(num_params - i) * sizeof(long);
+    size_t aligned_bytes = (stack_bytes + 15) &amp; ~((size_t)15);
+    regs-&gt;ARM_sp -= aligned_bytes;
+    ptrace_writedata(pid, (uint8_t *)(regs-&gt;ARM_sp),
+                     (const uint8_t *)&amp;parameters[i], stack_bytes);
+}
+
+// 将指令指针 PC 指向我们要调用的远程函数
+regs-&gt;ARM_pc = ExecuteAddr;
+
+// [高版本关键点] Android 7.0+ 会检查调用者的返回地址 LR 是否在合法模块内
+long lr_val = 0;
+if (get_device_sdk_version() &gt; 23) {
+    lr_val = (long)get_module_base_addr(pid, kLibcPath);
+}
+regs-&gt;ARM_lr = lr_val;
+
+// 写入寄存器并恢复执行，等待目标函数 return 触发 SIGSEGV 暂停
+ptrace_setregs(pid, regs);
+ptrace_continue(pid);
+wait_for_remote_call_stop(pid, (uintptr_t)lr_val);</pre>
+          </div>
+          <div class="explain-panel">
+            <h4>讲师逐行拆解：<code>ptrace_call</code> 是如何“借刀杀人”的？</h4>
+            <div class="explain-step">
+              <span class="step-pill">1. 传参</span>
+              遵循 ARM64 AAPCS64 调用约定：前 8 个参数放入 <code>X0 ~ X7</code> 寄存器，多余参数压栈，且 <strong>ARM64 硬件强制要求栈指针 <code>SP</code> 必须 16 字节对齐</strong>，否则指令一执行就会触发硬件异常。
+            </div>
+            <div class="explain-step">
+              <span class="step-pill">2. 劫持 PC</span>
+              把 <code>ARM_pc</code> 设为远程函数地址（例如远程 <code>dlopen</code>）。
+            </div>
+            <div class="explain-step">
+              <span class="step-pill">3. 为什么要改 LR？</span>
+              在 Android 6.0 及以前，大家习惯把返回地址 <code>LR = 0</code>，函数执行完跳回 <code>0x0</code> 就会触发 <code>SIGSEGV</code> 停下来。但 <strong>Android 7.0+ 的 linker 增加了调用栈校验（Caller Address Check）</strong>，如果发现 <code>LR=0</code> 不属于任何已知模块会直接拒绝执行！把 <code>LR</code> 设为 <code>libc.so</code> 的起始基址（那里是 ELF 魔数 <code>\x7fELF</code>，不是合法指令或不可执行），既能骗过 linker 校验，又能在函数返回时照样触发异常停下来让 <code>ptrace</code> 接管！
+            </div>
+          </div>
+        </div>
+
+        <!-- 源码对照讲解 3：远程内存三段式字符串布局 -->
+        <div class="code-walkthrough">
+          <div class="code-panel">
+            <div class="code-panel-header">
+              <span class="file">app/src/main/cpp/PtraceInject/PtraceInject.cpp</span>
+              <span>核心考点 3：远程 mmap 内存区的三段式复用</span>
+            </div>
+            <pre>// 在远程 mmap 出来的 0x4000 缓冲区中连续排布 3 个字符串：
+// [lib_path][\0][function_name][\0][parameter][\0]
+uint8_t *remote_lib_path  = (uint8_t *)remote_map_addr;
+uint8_t *remote_func_name = remote_lib_path + lib_len;
+uint8_t *remote_param_str = remote_func_name + func_len;
+
+// Step A: 写入 "/data/local/tmp/libLoadModule.so" 并调用 dlopen
+ptrace_writedata(pid, remote_lib_path, (uint8_t *)lib_path, lib_len);
+parameters[0] = (uintptr_t)remote_lib_path;
+parameters[1] = RTLD_NOW | RTLD_GLOBAL;
+ptrace_call(pid, (uintptr_t)dlopen_addr, parameters, 2, &amp;CurrentRegs);
+void *remote_module_handle = (void *)ptrace_getret(&amp;CurrentRegs);
+
+// Step B: 写入 "entry" 并调用 dlsym(handle, "entry")
+ptrace_writedata(pid, remote_func_name, (uint8_t *)function_name, func_len);
+parameters[0] = (uintptr_t)remote_module_handle;
+parameters[1] = (uintptr_t)remote_func_name;
+ptrace_call(pid, (uintptr_t)dlsym_addr, parameters, 2, &amp;CurrentRegs);
+void *remote_entry_addr = (void *)ptrace_getret(&amp;CurrentRegs);
+
+// Step C: 写入 "/data/local/tmp/classes.dex" 并调用 entry(dex_path)
+ptrace_writedata(pid, remote_param_str, (uint8_t *)parameter, param_len);
+parameters[0] = (uintptr_t)remote_param_str;
+ptrace_call(pid, (uintptr_t)remote_entry_addr, parameters, 1, &amp;CurrentRegs);
+
+// Step D: 恢复目标进程原本的寄存器并 Detach！
+ptrace_setregs(pid, &amp;OriginalRegs);
+ptrace_detach(pid);</pre>
+          </div>
+          <div class="explain-panel">
+            <h4>讲师逐行拆解：五步连环调用与无痕恢复</h4>
+            <div class="explain-step">
+              <span class="step-pill">只申请一次内存</span>
+              远程调用 <code>mmap</code> 分配了一块 <code>0x4000</code> 字节的 <code>PROT_READ | PROT_WRITE</code> 内存，把三个字符串首尾相连放进去，避免多次调用 <code>mmap</code>。
+            </div>
+            <div class="explain-step">
+              <span class="step-pill">为什么不申请 PROT_EXEC？</span>
+              因为这块内存只存路径字符串，不放 Shellcode 机器码。只申请读写权限可以完美避开现代 Android SELinux 的 <code>execmem</code> (W^X) 违规检测。
+            </div>
+            <div class="explain-step">
+              <span class="step-pill">无痕恢复现场</span>
+              当 <code>entry(dex_path)</code> 返回后，调用 <code>ptrace_setregs(pid, &amp;OriginalRegs)</code> 把目标主线程被暂停那一刻的所有寄存器原封不动写回去，随后 <code>ptrace_detach</code>。目标主线程仿佛只是做了一场梦，继续执行原本的代码，完全不会崩溃。
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- 第三课：从 Native 跨越到 Java (libLoadModule.so) -->
+      <!-- ================================================================= -->
+      <section id="lesson-3" class="lesson">
+        <div class="lesson-header">
+          <span class="lesson-badge purple">第三课</span>
+          <h2 class="lesson-title">从 C++ 跨越到 Java 虚拟机：fake_dlopen 与双 ClassLoader 加载</h2>
+        </div>
+
+        <div class="callout callout-question">
+          <div class="callout-title">核心难点思考：现在 libLoadModule.so 的 entry() 函数已经在目标进程里跑起来了，但它只是一个普通的 C 函数（没有 JNIEnv* 参数），怎么拿到目标进程的 Java 虚拟机并加载 classes.dex？</div>
+          <div>
+            <strong>破局思路分为三步：</strong><br/>
+            1. <strong>千万别阻塞被 ptrace 劫持的线程！</strong><code>entry()</code> 是被 <code>ptrace_call</code> 强行塞进目标线程调用的，如果在 <code>entry()</code> 里直接干耗时操作（加载 Dex、连 WebSocket），外部的 <code>SharkInject</code> 就一直等不到返回，目标 App 就会触发 ANR 卡死。所以 <code>entry()</code> 必须立刻用 <code>pthread_create</code> 开一个后台线程，自己马上 <code>return 0</code>。<br/>
+            2. <strong>怎么空手套白狼拿到 <code>JavaVM*</code>？</strong>每个 Android App 进程内部都已经加载了系统库 <code>libandroid_runtime.so</code>，里面有一个导出的 C++ 静态全局变量 <code>android::AndroidRuntime::mJavaVM</code>（符号名为 <code>_ZN7android14AndroidRuntime7mJavaVME</code>）。虽然 Android 7.0+ 禁止用系统的 <code>dlopen</code> 打开这个库，但我们可以自己读 <code>/proc/self/maps</code> 找到它在内存里的位置并直接解析 ELF 符号表（即 <code>fake_dlopen</code> / <code>fake_dlsym</code>）！<br/>
+            3. <strong>怎么隐蔽地加载 <code>classes.dex</code>？</strong>拿到 <code>JNIEnv*</code> 后，我们自己新建一个独立的 <code>PathClassLoader</code> 去加载 <code>/data/local/tmp/classes.dex</code>，同时把宿主的 <code>PathClassLoader</code> 作为参数传给我们的 Java 入口方法。
+          </div>
+        </div>
+
+        <!-- 源码对照讲解 4：entry 异步线程与 fake_dlopen -->
+        <div class="code-walkthrough">
+          <div class="code-panel">
+            <div class="code-panel-header">
+              <span class="file">app/src/main/cpp/InjectModule/InjectModule.cpp</span>
+              <span>核心考点 4：异步脱离线程与获取全局 mJavaVM</span>
+            </div>
+            <pre>static void *_clientInit(void *arg) {
+    char *jarpath = (char *)arg;
+    JNIEnv *env = NULL;
+
+    // 1. 使用 fake_dlopen 绕过 Android 7.0+ NDK Namespace 限制
+    void *handle = dlopen_ex("/system/lib64/libandroid_runtime.so", RTLD_NOW);
+    void *pVM = dlsym_ex(handle, "_ZN7android14AndroidRuntime7mJavaVME");
+
+    // 2. 解引用全局符号指针，拿到目标进程的唯一 JavaVM 实例
+    JavaVM *javaVM = (JavaVM *)(*(void **)pVM);
+    dlclose_ex(handle);
+
+    // 3. 将当前 C++ 后台线程附加到 ART 虚拟机，获取 JNIEnv*
+    if (javaVM != NULL &amp;&amp; javaVM-&gt;AttachCurrentThread(&amp;env, NULL) == JNI_OK) {
+        load_dex_and_run(env, jarpath);
+        javaVM-&gt;DetachCurrentThread();
+    }
+    free(jarpath);
+    return NULL;
+}
+
+extern "C" __attribute__((visibility("default")))
+int entry(const char *so_parameter) {
+    // 立即深拷贝 dex 路径字符串，启动 Detached 线程后立刻返回 0
+    char *param_copy = strdup(so_parameter);
+    pthread_t thread_id;
+    pthread_attr_t attr;
+    pthread_attr_init(&amp;attr);
+    pthread_attr_setdetachstate(&amp;attr, PTHREAD_CREATE_DETACHED);
+    pthread_create(&amp;thread_id, &amp;attr, _clientInit, (void *)param_copy);
+    pthread_attr_destroy(&amp;attr);
+    return 0;
+}</pre>
+          </div>
+          <div class="explain-panel">
+            <h4>讲师逐行拆解：为什么用 <code>*(void **)pVM</code>？</h4>
+            <div class="explain-step">
+              <span class="step-pill">深拷贝防悬垂指针</span>
+              <code>entry()</code> 第一时间调用 <code>strdup(so_parameter)</code> 复制路径，防止外面的注入器修改或释放内存后子线程读到乱码。
+            </div>
+            <div class="explain-step">
+              <span class="step-pill">二级指针解引用</span>
+              <code>dlsym_ex</code> 返回的是全局变量 <code>mJavaVM</code> <strong>在内存中的存放地址</strong>（即 <code>JavaVM**</code>），因此必须写成 <code>(JavaVM *)(*(void **)pVM)</code> 解引用一次才能拿到真正的 <code>JavaVM*</code> 指针。
+            </div>
+            <div class="explain-step">
+              <span class="step-pill">Attach 与 Detach</span>
+              原生 <code>pthread_create</code> 创建的线程不属于 Java 世界，必须调用 <code>javaVM-&gt;AttachCurrentThread(&amp;env, NULL)</code> 注册到 ART 虚拟机才能获得专属的 <code>JNIEnv*</code>，用完后必须 <code>DetachCurrentThread()</code>。
+            </div>
+          </div>
+        </div>
+
+        <!-- 源码对照讲解 5：两种 Dex 加载模式对比 -->
+        <h3 style="font-size: 16.5px; font-weight: 800; margin: 22px 0 10px;">核心考点 5：代码中提供的两种 Dex 加载方案对比（<code>load_dex.cpp</code>）</h3>
+        <div class="grid-2">
+          <div class="card-box" style="border-top: 4px solid var(--emerald);">
+            <h4>方案一：<code>load_dex_and_run</code>（默认启用 · 独立 ClassLoader 模式）</h4>
+            <p style="font-size: 13.5px; color: var(--text-muted); margin-bottom: 10px;">
+              <strong>实现方式：</strong>先反射 <code>android.app.ApplicationLoaders.gApplicationLoaders.mLoaders</code> 拿到宿主 App 的 <code>appPathClassLoader</code>；然后我们自己调用 <code>new PathClassLoader(dexPath, nativeDir, systemClassLoader)</code> 新建一个完全独立的类加载器来加载 <code>classes.dex</code>，最后把宿主的 <code>appPathClassLoader</code> 作为参数传给 <code>Entry.onLoad()</code>。
+            </p>
+            <p style="font-size: 13.5px; color: #065f46; font-weight: 600;">
+              ★ 教学亮点（为什么推荐这个？）：<br/>
+              1. <strong>隐蔽性极高</strong>：不修改宿主原本的 <code>dexElements</code> 数组，宿主自检遍历自己的 ClassLoader 找不到我们的注入代码。<br/>
+              2. <strong>依赖完全隔离</strong>：我们在 <code>classes.dex</code> 里打包了 <code>Gson</code> 和 <code>Java-WebSocket</code>，独立 ClassLoader 不会与宿主 App 自带的同名不同版本库发生冲突。
+            </p>
+          </div>
+
+          <div class="card-box" style="border-top: 4px solid var(--purple);">
+            <h4>方案二：<code>load_dex_and_run2</code>（备选 · 宿主 dexElements 融合模式）</h4>
+            <p style="font-size: 13.5px; color: var(--text-muted); margin-bottom: 10px;">
+              <strong>实现方式：</strong>调用 <code>DexFile.loadDex()</code> 加载插件 Dex，然后通过 JNI 反射宿主的 <code>BaseDexClassLoader.pathList.dexElements</code> 数组，创建一个长度 <code>len + 1</code> 的新 <code>Element[]</code> 数组，把我们的 <code>DexFile</code> 构造成新的 <code>Element</code> 追加到数组末尾并写回 <code>pathList</code>（原理与热修复框架 Tinker 相同）。
+            </p>
+            <p style="font-size: 13.5px; color: #5b21b6; font-weight: 600;">
+              ★ 教学对比：<br/>
+              优点是注入代码与宿主代码处于同一个 ClassLoader 下，可以直接互相引用类而无需反射；缺点是修改了宿主的 <code>dexElements</code>，容易被风控检测遍历发现。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- 第四课：Java 载荷、Hook 与 UI 远控 (classes.dex) -->
+      <!-- ================================================================= -->
+      <section id="lesson-4" class="lesson">
+        <div class="lesson-header">
+          <span class="lesson-badge emerald">第四课</span>
+          <h2 class="lesson-title">Java 业务载荷：如何凭空拿到活跃 Activity 并安全抓取 UI 与截图？</h2>
+        </div>
+
+        <div class="callout callout-question">
+          <div class="callout-title">核心难点思考：我们的 Entry.onLoad() 是在中途被注入进来的，此时目标 App 的界面早就打开了，我们手里既没有 Context 也没有 Activity 引用，怎么拿到当前屏幕上的 Activity 并抓取它的界面？</div>
+          <div>
+            <strong>破局思路分为两步：</strong><br/>
+            1. <strong>“增量”与“存量”双管齐下拿 Activity：</strong><br/>
+            • 针对<strong>注入之后新打开的页面（增量）</strong>：在 <code>AbstractEntry.init()</code> 中利用 <code>SandHook (XposedHelpers.findAndHookMethod)</code> 直接 Hook 系统的 <code>android.app.Activity.onCreate(Bundle)</code>，只要任何页面创建就会自动回调。<br/>
+            • 针对<strong>注入之前就已经在屏幕上的页面（存量）</strong>：在 <code>ContextUtils.getRunningActivitys()</code> 中，从静态方法 <code>ActivityThread.currentApplication()</code> 一路反射 <code>mLoadedApk → mActivityThread → mActivities (ArrayMap)</code>，把系统记录的所有存活 <code>ActivityClientRecord.activity</code> 全部掏出来！<br/>
+            2. <strong>跨线程访问 UI 的安全铁律：</strong>WebSocket 收到远控指令是在后台网络线程，而 Android 的 View 树遍历和 <code>Canvas</code> 截屏如果在后台线程直接跑，随时会因为 UI 主线程正在重绘而引发并发崩溃。因此必须使用 <code>Handler(Looper.getMainLooper())</code> + <code>CountDownLatch</code> 同步切回主线程执行！
+          </div>
+        </div>
+
+        <!-- 源码对照讲解 6：反射 ActivityThread 掏出所有存活 Activity -->
+        <div class="code-walkthrough">
+          <div class="code-panel">
+            <div class="code-panel-header">
+              <span class="file">app/src/main/java/com/app/context/ContextUtils.java</span>
+              <span>核心考点 6：反射 ActivityThread 获取全局 Context 与 Activity</span>
+            </div>
+            <pre>public List&lt;Activity&gt; getRunningActivitys() {
+    List&lt;Activity&gt; list = new ArrayList&lt;&gt;();
+    // 1. 反射调用 ActivityThread.currentApplication() 拿到全局 Application
+    Application application = getApplication();
+
+    // 2. 从 Application.mLoadedApk 拿到 LoadedApk 实例
+    Field mLoadedApkField = Application.class.getDeclaredField("mLoadedApk");
+    mLoadedApkField.setAccessible(true);
+    Object mLoadedApk = mLoadedApkField.get(application);
+
+    // 3. 从 LoadedApk.mActivityThread 拿到当前进程的 ActivityThread 实例
+    Field mActivityThreadField = mLoadedApk.getClass().getDeclaredField("mActivityThread");
+    mActivityThreadField.setAccessible(true);
+    Object mActivityThread = mActivityThreadField.get(mLoadedApk);
+
+    // 4. 读取 ActivityThread.mActivities (存放所有 ActivityClientRecord 的 Map)
+    Field mActivitiesField = mActivityThread.getClass().getDeclaredField("mActivities");
+    mActivitiesField.setAccessible(true);
+    Object mActivities = mActivitiesField.get(mActivityThread);
+
+    if (mActivities instanceof Map) {
+        for (Object record : ((Map&lt;?, ?&gt;) mActivities).values()) {
+            Field activityField = record.getClass().getDeclaredField("activity");
+            activityField.setAccessible(true);
+            Activity activity = (Activity) activityField.get(record);
+            if (activity != null &amp;&amp; !activity.isDestroyed()) {
+                list.add(activity);
+            }
+        }
+    }
+    return list;
+}</pre>
+          </div>
+          <div class="explain-panel">
+            <h4>讲师逐行拆解：Android 进程内的“万能寻宝图”</h4>
+            <div class="explain-step">
+              <span class="step-pill">为什么不用 getRunningTasks？</span>
+              早年常用的 <code>ActivityManager.getRunningTasks()</code> 从 Android 5.0 起就被官方废弃限制，且只能拿到类名拿不到 <code>Activity</code> 对象实例。
+            </div>
+            <div class="explain-step">
+              <span class="step-pill">ActivityThread 核心字段</span>
+              在 Android Framework 中，主线程对象 <code>ActivityThread</code> 内部维护了一个 <code>ArrayMap&lt;IBinder, ActivityClientRecord&gt; mActivities</code>，里面保存了当前进程内所有尚未销毁的 <code>Activity</code> 实例。
+            </div>
+            <div class="explain-step">
+              <span class="step-pill">如何区分哪个在前台？</span>
+              每个 <code>ActivityClientRecord</code> 里还有一个 <code>boolean paused</code> 字段，<code>paused == false</code> 的那个就是当前用户正在交互的顶层前台 Activity！
+            </div>
+          </div>
+        </div>
+
+        <!-- 源码对照讲解 7：UI 主线程同步调度与 DecorView 递归抓取/截图 -->
+        <div class="code-walkthrough">
+          <div class="code-panel">
+            <div class="code-panel-header">
+              <span class="file">LogicEntry.java / ViewManager.java / ScreenShot.java</span>
+              <span>核心考点 7：主线程同步抓取 View 树与 Canvas 无损截图</span>
+            </div>
+            <pre>// [LogicEntry.java] WebSocket 后台线程收到指令后，同步切回 UI 主线程执行：
+if (WebSocketMessage.Type.GET_LAYOUT.equals(webSocketMessage.getType())) {
+    Map&lt;String, ViewInfo&gt; activitysLayout = mContextUtils.callOnUiThreadSync(
+        () -&gt; mViewManager.getActivitysLayout(mContextUtils.getRunningActivitys()),
+        5000L // 5秒超时保护
+    );
+    mJWebSocketClient.send(WebSocketMessage.createLayoutMessage("0", mGson.toJson(activitysLayout)));
+}
+
+// [ScreenShot.java] 在 UI 主线程使用 Canvas 直接渲染 DecorView 并裁掉顶部状态栏：
+View view = activity.getWindow().getDecorView();
+Bitmap fullBitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+Canvas canvas = new Canvas(fullBitmap);
+view.draw(canvas); // 将整个窗口视图树绘制到内存 Bitmap 上</pre>
+          </div>
+          <div class="explain-panel">
+            <h4>讲师逐行拆解：自制版 Layout Inspector 的核心</h4>
+            <div class="explain-step">
+              <span class="step-pill">CountDownLatch 跨线程同步</span>
+              <code>callOnUiThreadSync</code> 把任务 <code>post</code> 到 <code>Looper.getMainLooper()</code>，后台 WebSocket 线程通过 <code>latch.await(5000, MILLISECONDS)</code> 等待主线程执行完毕拿到返回值再通过网络发出，彻底杜绝了非 UI 线程操作 View 的崩溃。
+            </div>
+            <div class="explain-step">
+              <span class="step-pill">坐标对齐细节</span>
+              在 <code>ViewManager</code> 和 <code>ScreenShot</code> 中，都特意减去了顶部系统状态栏高度（<code>statusBarHeight</code>），使得抓取到的控件 <code>(x, y)</code> 坐标与裁剪后的截图画面像素 1:1 严格对齐。
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- 第五课：交互式全流程模拟器与课堂动手实验 -->
+      <!-- ================================================================= -->
+      <section id="lesson-5" class="lesson">
+        <div class="lesson-header">
+          <span class="lesson-badge amber">第五课</span>
+          <h2 class="lesson-title">交互式 7 步注入演练模拟器 &amp; 课堂思考题</h2>
+        </div>
+        <p style="font-size: 14.5px; color: var(--text-muted); margin-bottom: 14px;">
+          讲师在课堂总结串讲时，可以点击下方<strong>步进按钮</strong>，一步步演示从敲下注入命令到 PC 端收到界面数据的每一个瞬间，各进程的内存、寄存器与线程状态变化：
+        </p>
+
+        <!-- Interactive 7-Step Simulator -->
+        <div class="simulator">
+          <div class="sim-controls">
+            <div class="sim-steps-bar" id="simStepBar">
+              <button class="sim-step-btn active" onclick="goSimStep(0)">Step 1: 启动与定位</button>
+              <button class="sim-step-btn" onclick="goSimStep(1)">Step 2: Ptrace 附加与 mmap</button>
+              <button class="sim-step-btn" onclick="goSimStep(2)">Step 3: 远程 dlopen 加载 SO</button>
+              <button class="sim-step-btn" onclick="goSimStep(3)">Step 4: 调用 entry 与脱离</button>
+              <button class="sim-step-btn" onclick="goSimStep(4)">Step 5: fake_dlopen 拿 JavaVM</button>
+              <button class="sim-step-btn" onclick="goSimStep(5)">Step 6: 独立加载器加载 DEX</button>
+              <button class="sim-step-btn" onclick="goSimStep(6)">Step 7: Hook 与 WS 远控</button>
+            </div>
+            <div class="sim-nav-btns">
+              <button class="btn-link" onclick="prevSimStep()">◀ 上一步</button>
+              <button class="btn-link primary" onclick="nextSimStep()">下一步 ▶</button>
+            </div>
+          </div>
+
+          <div class="sim-stage">
+            <div>
+              <div style="font-size: 12px; font-weight: 800; color: var(--blue); text-transform: uppercase; margin-bottom: 4px;" id="simPhaseTag">阶段 1 / 7 · 进程定位</div>
+              <h3 style="font-size: 18px; font-weight: 800; color: #0f172a; margin-bottom: 10px;" id="simTitle">Step 1: 解析参数、拉起目标 App 并查出 PID</h3>
+              <p style="font-size: 14px; color: #334155; margin-bottom: 12px;" id="simDesc">
+                在手机 Root Shell 执行 <code>./SharkInject -f -n com.ss.android.ugc.aweme</code>。<code>SharkInject</code> 首先使用 <code>setxattr</code> 将 <code>libLoadModule.so</code> 的 SELinux 标签设为 <code>system_file</code>，接着通过 <code>cmd package resolve-activity</code> 查出目标 App 的主入口 Activity 并调用 <code>am start</code> 启动它，随后每隔 200ms 扫描一次 <code>/proc/&lt;pid&gt;/cmdline</code> 精确匹配出目标进程的 PID。
+              </p>
+              <div style="background: #ffffff; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; font-size: 13px;">
+                <strong>当前活跃进程与产物：</strong> <span id="simActors" style="color: var(--blue); font-weight: 700;">进程 1 (SharkInject ELF) → 系统 ActivityManager / procfs</span>
+              </div>
+            </div>
+            <div>
+              <pre id="simCode" style="margin: 0; height: 100%; min-height: 185px;">[Root Shell] # ./SharkInject -f -n com.ss.android.ugc.aweme
+[+] Target package name: com.ss.android.ugc.aweme
+[+] Starting app: am start -n com.ss.android.ugc.aweme/.splash.SplashActivity
+[+] Found process com.ss.android.ugc.aweme with pid 18492
+[+] Target PID: 18492
+[+] Injected SO: /data/local/tmp/libLoadModule.so
+[+] Injected DEX: /data/local/tmp/classes.dex</pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- 课堂思考题（可展开查看答案） -->
+        <h3 style="font-size: 16.5px; font-weight: 800; margin: 26px 0 12px;">课堂思考与课后实战练习（点击展开参考答案）</h3>
+
+        <details style="background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px; margin-bottom: 12px; cursor: pointer;">
+          <summary style="font-weight: 700; font-size: 14.5px; color: #0f172a;">
+            思考题 1：为什么在 PtraceInject.cpp 中，调用完远程的 entry(dex_path) 之后，没有立刻在远程进程调用 munmap 释放那块 0x4000 字节的参数内存？
+          </summary>
+          <p style="margin-top: 10px; font-size: 13.5px; color: #334155; cursor: default;">
+            <strong>参考答案：</strong>因为 <code>entry(const char *so_parameter)</code> 的作用仅仅是把 <code>so_parameter</code> 指针指向的 Dex 路径传给子线程并立即返回。如果在原版代码中不深拷贝、或者在 <code>entry()</code> 刚返回的瞬间由注入器立刻 <code>munmap</code> 释放掉这块内存，后台刚刚创建的子线程再去读 <code>so_parameter</code> 就会访问已释放内存触发 <code>SIGSEGV</code> 崩溃。在重构版中，我们在 <code>entry()</code> 内部第一时间调用了 <code>strdup(so_parameter)</code> 完成了堆内存深拷贝，确保了线程安全。
+          </p>
+        </details>
+
+        <details style="background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px; margin-bottom: 12px; cursor: pointer;">
+          <summary style="font-weight: 700; font-size: 14.5px; color: #0f172a;">
+            思考题 2：如果手机没有 Wi-Fi 或者与电脑不在同一个局域网，只有一个 USB 数据线连着电脑，如何让注入后的 classes.dex 连上电脑上的 9873 WebSocket 端口？
+          </summary>
+          <p style="margin-top: 10px; font-size: 13.5px; color: #334155; cursor: default;">
+            <strong>参考答案：</strong>可以使用 ADB 反向端口转发命令：<code>adb reverse tcp:9873 tcp:9873</code>，这样手机访问自身的 <code>ws://127.0.0.1:9873</code> 就会通过 USB 数据线直接转发到电脑的 <code>9873</code> 端口，完全不需要局域网连接！
+          </p>
+        </details>
+
+        <details style="background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px; cursor: pointer;">
+          <summary style="font-weight: 700; font-size: 14.5px; color: #0f172a;">
+            思考题 3：既然我们已经用独立的 PathClassLoader 加载了 classes.dex，为什么还要调用 getClassLoader(env) 去反射获取宿主 App 的 PathClassLoader？
+          </summary>
+          <p style="margin-top: 10px; font-size: 13.5px; color: #334155; cursor: default;">
+            <strong>参考答案：</strong>Java 的类加载器具有隔离性。我们自己新建的 <code>PathClassLoader</code> 只加载了 <code>/data/local/tmp/classes.dex</code>，它的父加载器是 <code>SystemClassLoader</code>，因此它<strong>看不见宿主 App APK 内部的业务类</strong>。如果我们想用 <code>XposedHelpers.findAndHookMethod</code> 去 Hook 宿主 App 自己的某个加密类或业务方法，就必须把宿主的 <code>appPathClassLoader</code> 传给 <code>Entry.onLoad()</code>，通过 <code>hostClassLoader.loadClass("com.xxx.TargetClass")</code> 来定位宿主类。
+          </p>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const simSteps = [
+      {
+        phase: "阶段 1 / 7 · 进程定位与安全上下文准备",
+        title: "Step 1: 解析参数、拉起目标 App 并查出 PID",
+        desc: "在手机 Root Shell 执行 ./SharkInject -f -n com.ss.android.ugc.aweme。SharkInject 首先使用 setxattr 将 libLoadModule.so 的 SELinux 标签设为 system_file，接着通过 cmd package resolve-activity 查出目标 App 的主入口 Activity 并调用 am start 启动它，随后轮询 /proc/<pid>/cmdline 精确匹配出目标进程的 PID。",
+        actors: "进程 1 (SharkInject ELF) → Android PackageManager / procfs",
+        code: `[Root Shell] # ./SharkInject -f -n com.ss.android.ugc.aweme
+[+] Target package name: com.ss.android.ugc.aweme
+[+] Starting app: am start -n com.ss.android.ugc.aweme/.splash.SplashActivity
+[+] Found process com.ss.android.ugc.aweme with pid 18492
+[+] Target PID: 18492
+[+] Injected SO: /data/local/tmp/libLoadModule.so
+[+] Injected DEX: /data/local/tmp/classes.dex`
+      },
+      {
+        phase: "阶段 2 / 7 · Ptrace 劫持与远程内存分配",
+        title: "Step 2: PTRACE_ATTACH 暂停目标并远程调用 mmap",
+        desc: "SharkInject 调用 ptrace(PTRACE_ATTACH, 18492) 暂停目标进程，使用 PTRACE_GETREGSET 备份全部寄存器到 OriginalRegs。随后对比本地与远程 /proc/18492/maps 中 libc.so 的基址算出远程 mmap 地址，修改 PC 寄存器远程分配 0x4000 字节的读写内存，并用 PTRACE_POKETEXT 连续写入三段字符串。",
+        actors: "进程 1 (SharkInject) ──[ptrace_call(mmap) + POKETEXT]──▶ 进程 2 (目标 App 内存)",
+        code: `[+] Attach process success, pid:18492
+[+] [get_remote_func_addr] module=/system/lib64/libc.so, remote_fn=0x748cd8a0c0
+[+] mmap RemoteFuncAddr: 0x748cd8a0c0
+[+] Remote Process Map Memory Addr: 0x7490124000
+// 已写入远程内存 0x7490124000:
+// [+0x00] "/data/local/tmp/libLoadModule.so\\0"
+// [+0x21] "entry\\0"
+// [+0x27] "/data/local/tmp/classes.dex\\0"`
+      },
+      {
+        phase: "阶段 3 / 7 · 远程加载动态库",
+        title: "Step 3: 修正 LR 寄存器并远程调用 dlopen & dlsym",
+        desc: "针对 Android 7.0+ (SDK > 23)，从 libdl.so 计算出远程 dlopen 与 dlsym 的地址，并将返回地址寄存器 LR (X30) 设为远程 libc.so 的起始基址以绕过 linker 调用栈检查。依次远程调用 dlopen(\"/data/local/tmp/libLoadModule.so\", RTLD_NOW) 和 dlsym(handle, \"entry\")。",
+        actors: "进程 1 (SharkInject) ──[ptrace_call(dlopen / dlsym)]──▶ 进程 2 (libdl.so)",
+        code: `[+] dlopen RemoteFuncAddr: 0x748f201120
+[+] dlsym RemoteFuncAddr:  0x748f201168
+// 设置 X0 = 0x7490124000 ("/data/local/tmp/libLoadModule.so"), X1 = RTLD_NOW | RTLD_GLOBAL
+// 设置 LR = Remote libc.so Base, PC = 0x748f201120
+[+] ptrace_call dlopen returned handle: 0x73a1c4eb19
+// 设置 X0 = 0x73a1c4eb19, X1 = 0x7490124021 ("entry")
+[+] ptrace_call dlsym success, Remote entry addr: 0x71b40012a8`
+      },
+      {
+        phase: "阶段 4 / 7 · 触发入口并无痕脱离",
+        title: "Step 4: 远程调用 entry() 启动异步线程并恢复现场脱离",
+        desc: "SharkInject 远程调用 libLoadModule.so 的 entry(\"/data/local/tmp/classes.dex\")。entry() 内部立即使用 strdup 深拷贝路径字符串，并通过 pthread_create 创建一个脱离式 (Detached) 子线程 _clientInit，随后立即 return 0。SharkInject 捕获返回后，将 OriginalRegs 原样写回目标进程并执行 PTRACE_DETACH 退出。",
+        actors: "进程 1 (SharkInject 退出) ──▶ 进程 2 (主线程恢复运行 + libLoadModule 后台线程启动)",
+        code: `// 进程 2 (libLoadModule.so):
+[InjectShark] [InjectModule] entry() called with parameter: /data/local/tmp/classes.dex
+// 已拉起 Detached 子线程 _clientInit，entry() 立即返回 0
+
+// 进程 1 (SharkInject):
+[+] Recover Regs Success
+[+] Detach process success, pid:18492
+// SharkInject 进程圆满完成任务并退出，目标 App 主线程继续正常运行`
+      },
+      {
+        phase: "阶段 5 / 7 · 突破限制获取 JavaVM",
+        title: "Step 5: fake_dlopen 解析 libandroid_runtime.so 拿 mJavaVM",
+        desc: "在目标进程内部的 _clientInit 后台线程中，调用 fake_dlopen 读取 /proc/self/maps 找到 /system/lib64/libandroid_runtime.so 的基址并直接解析 ELF 的 .dynsym 节区，查出全局变量 _ZN7android14AndroidRuntime7mJavaVME 的地址，解引用拿到 JavaVM* 并调用 AttachCurrentThread 获取 JNIEnv*。",
+        actors: "进程 2 内部：libLoadModule.so 后台线程 ──[AttachCurrentThread]──▶ ART 虚拟机",
+        code: `[InjectShark] /system/lib64/libandroid_runtime.so loaded in Android at 0x748a100000
+[InjectShark] _ZN7android14AndroidRuntime7mJavaVME found at 0x748a2d4580
+[InjectShark] Resolved mJavaVM: 0x73f8004100
+[InjectShark] AttachCurrentThread ok. JavaVM: 0x73f8004100, JNIEnv: 0x7394051200`
+      },
+      {
+        phase: "阶段 6 / 7 · 隔离加载 classes.dex",
+        title: "Step 6: 提取宿主 ClassLoader 并用独立 PathClassLoader 加载产物 ③",
+        desc: "通过 JNI 反射 android.app.ApplicationLoaders.gApplicationLoaders.mLoaders 提取出宿主 App 的 PathClassLoader；接着新建一个独立的 PathClassLoader 加载 /data/local/tmp/classes.dex，查找 com.app.service.Entry 类并调用其静态方法 onLoad(appPathClassLoader, pkgName, false)。",
+        actors: "进程 2 内部：libLoadModule.so ──[JNI CallStaticVoidMethod]──▶ classes.dex (Entry.onLoad)",
+        code: `[InjectShark] classLoaders size: 1 (获取到宿主 appPathClassLoader)
+[InjectShark] PathClassLoader loading jarpath[/data/local/tmp/classes.dex]
+[InjectShark] myClassLoader: 0x75, Entry Class: 0x76
+// 调用 Entry.onLoad(appPathClassLoader, "com.ss.android.ugc.aweme", false)
+[InjectShark] DetachCurrentThread finished`
+      },
+      {
+        phase: "阶段 7 / 7 · SandHook 挂载与 WebSocket 实时 UI 远控",
+        title: "Step 7: Hook Activity、连接 WebSocket 并在主线程抓取视图树与截图",
+        desc: "Entry.onLoad 启动后，使用 SandHook Hook Activity.onCreate，并通过 ContextUtils 反射 ActivityThread.mActivities 拿到当前所有活跃的 Activity。同时启动 JWebSocketClient 连接 PC 端 (ws://192.168.124.7:9873)。当收到 GET_LAYOUT 或 GET_LAYOUT_IMG 时，通过 callOnUiThreadSync 切回 UI 主线程抓取 DecorView 控件树和 Canvas 截图发回 PC！",
+        actors: "进程 2 (classes.dex + UI 主线程) ◀──[WebSocket JSON / PNG Bytes]──▶ 进程 3 (PC 远控端)",
+        code: `[SharkChilli] entry: initializing SharkInject payload
+[SharkChilli] WebSocket connected to ws://192.168.124.7:9873
+[SharkChilli] activityOnCreate: com.ss.android.ugc.aweme.main.MainActivity
+[SharkChilli] WebSocket onMessage: {"id":"1","type":"GET_LAYOUT"}
+// callOnUiThreadSync 切回 MainLooper 递归提取 DecorView 控件树...
+[SharkChilli] send: {"id":"0","type":"LAYOUT","message":"{\\"com.ss...MainActivity\\":{\\"className\\":\\"com.android.internal.policy.DecorView\\",...}}"}`
+      }
+    ];
+
+    let curStep = 0;
+
+    function renderSimStep(idx) {
+      curStep = idx;
+      const s = simSteps[idx];
+      document.getElementById('simPhaseTag').textContent = s.phase;
+      document.getElementById('simTitle').textContent = s.title;
+      document.getElementById('simDesc').textContent = s.desc;
+      document.getElementById('simActors').textContent = s.actors;
+      document.getElementById('simCode').textContent = s.code;
+
+      const btns = document.querySelectorAll('#simStepBar .sim-step-btn');
+      btns.forEach((b, i) => {
+        b.classList.toggle('active', i === idx);
+      });
+    }
+
+    function goSimStep(idx) {
+      renderSimStep(idx);
+    }
+
+    function prevSimStep() {
+      renderSimStep((curStep - 1 + simSteps.length) % simSteps.length);
+    }
+
+    function nextSimStep() {
+      renderSimStep((curStep + 1) % simSteps.length);
+    }
+  </script>
+</body>
+</html>
